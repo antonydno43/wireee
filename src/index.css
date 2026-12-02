@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    --bg-canvas: #F5F7FB;
+    --bg-surface: rgba(255, 255, 255, 0.88);
+    --bg-surface-solid: #FFFFFF;
+    --bg-elevated: #F8FAFC;
+    --border-hairline: #E2E8F0;
+    --text-primary: #202A3B;
+    --text-muted: #64748B;
+    --accent-primary: #2563EB;
+    --accent-secondary: #6757D9;
+    --accent-teal: #14B8A6;
+  }
+
+  .dark {
+    --bg-canvas: #111827;
+    --bg-surface: rgba(27, 36, 52, 0.88);
+    --bg-surface-solid: #1B2434;
+    --bg-elevated: #222E40;
+    --border-hairline: #2E3B4E;
+    --text-primary: #F3F4F6;
+    --text-muted: #94A3B8;
+    --accent-primary: #60A5FA;
+    --accent-secondary: #818CF8;
+    --accent-teal: #2DD4BF;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    color: var(--text-primary);
+    background-color: var(--bg-canvas);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.glass-surface {
+  background: var(--bg-surface);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* React Flow subtle customization */
+.react-flow__node {
+  font-family: var(--font-sans);
+}
+
+.dark .react-flow__controls button {
+  background-color: #1B2434;
+  border-color: #2E3B4E;
+  color: #F3F4F6;
+}
+
+.dark .react-flow__controls button:hover {
+  background-color: #222E40;
+}
+
+.dark .react-flow__minimap {
+  background-color: #1B2434;
+  border: 1px solid #2E3B4E;
+}

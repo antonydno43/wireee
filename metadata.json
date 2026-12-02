@@ -1,0 +1,6 @@
+{
+  "name": "Flow Studio",
+  "description": "Visual workflow automation SaaS platform with a drag-and-drop DAG builder, safe expression mapping, durable execution engine, encrypted credential vault, and cronjob.org scheduling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
