@@ -161,7 +161,7 @@ export function GlobalSearchBar() {
       id={listboxId}
       role="listbox"
       aria-label="Global search results"
-      className="absolute left-0 right-0 sm:left-0 sm:right-auto sm:w-full sm:min-w-[360px] sm:max-w-[460px] top-full mt-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] shadow-xl z-50 overflow-hidden max-h-[70vh] overflow-y-auto"
+      className="absolute left-0 right-0 sm:left-0 sm:right-auto sm:w-full sm:min-w-[360px] sm:max-w-[460px] top-full mt-2 rounded-xl fs-raised shadow-xl z-50 overflow-hidden max-h-[70vh] overflow-y-auto"
     >
       {loading && !results ? (
         <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -194,12 +194,12 @@ export function GlobalSearchBar() {
                       onClick={() => handleSelect(`/workflows/${wf.id}/editor`)}
                       className={`w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-lg text-left transition-colors ${
                         selected
-                          ? 'bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-[#60A5FA]'
+                          ? 'bg-accent-soft text-accent'
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <Workflow className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA] shrink-0" />
+                        <Workflow className="w-4 h-4 text-accent shrink-0" />
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
                             {wf.name}
@@ -236,7 +236,7 @@ export function GlobalSearchBar() {
                       onClick={() => handleSelect('/connections')}
                       className={`w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-lg text-left transition-colors ${
                         selected
-                          ? 'bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-[#60A5FA]'
+                          ? 'bg-accent-soft text-accent'
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
                       }`}
                     >
@@ -278,7 +278,7 @@ export function GlobalSearchBar() {
                       onClick={() => handleSelect(`/executions/${ex.id}`)}
                       className={`w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-lg text-left transition-colors ${
                         selected
-                          ? 'bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-[#60A5FA]'
+                          ? 'bg-accent-soft text-accent'
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
                       }`}
                     >
@@ -341,7 +341,7 @@ export function GlobalSearchBar() {
             if (!open) setOpen(true);
           }}
           onKeyDown={handleInputKeyDown}
-          className="w-full h-9 pl-9 pr-14 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-[#222E40] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#2563EB] dark:focus:border-[#60A5FA] focus:bg-white dark:focus:bg-[#1E293B] transition-colors"
+          className="w-full h-9 pl-9 pr-14 text-sm rounded-lg border fs-border fs-chip text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-accent focus:bg-white dark:focus:bg-surface-2 transition-colors"
         />
         {query ? (
           <button
@@ -377,14 +377,14 @@ export function GlobalSearchBar() {
         }}
         aria-label="Search workspace"
         aria-expanded={mobileExpanded}
-        className="sm:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+        className="sm:hidden p-2 rounded-lg border fs-border text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
       >
         <Search className="w-4 h-4" />
       </button>
 
       {/* Mobile expanded search bar */}
       {mobileExpanded && (
-        <div className="sm:hidden fixed inset-x-0 top-16 z-40 px-4 py-3 bg-white dark:bg-[#1B2434] border-b border-slate-200 dark:border-slate-800 shadow-lg">
+        <div className="sm:hidden fixed inset-x-0 top-16 z-40 px-4 py-3 bg-white dark:bg-surface-1 border-b fs-border shadow-lg">
           <div className="relative flex items-center">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
             <input
@@ -402,7 +402,7 @@ export function GlobalSearchBar() {
                 if (!open) setOpen(true);
               }}
               onKeyDown={handleInputKeyDown}
-              className="w-full h-10 pl-9 pr-9 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#222E40] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#2563EB]"
+              className="w-full h-10 pl-9 pr-9 text-sm rounded-lg border fs-border fs-chip text-slate-900 dark:text-slate-100 focus:outline-none focus:border-accent"
             />
             <button
               type="button"

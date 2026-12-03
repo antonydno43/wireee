@@ -263,7 +263,7 @@ export function SettingsPage() {
     <AppShell title="Workspace Settings">
       <div className="space-y-6">
         {/* Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div className="flex flex-wrap gap-2 border-b fs-border pb-3">
           {tabs.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -274,8 +274,8 @@ export function SettingsPage() {
                 onClick={() => setTab(t.id)}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-[#2563EB] text-white'
-                    : 'bg-white dark:bg-[#1B2434] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-[#2563EB]'
+                    ? 'bg-accent text-white'
+                    : 'bg-white dark:bg-surface-1 border fs-border text-slate-700 dark:text-slate-300 hover:border-accent'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -290,7 +290,7 @@ export function SettingsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <form
               onSubmit={handleSaveProfile}
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-6 space-y-4"
+              className="rounded-xl fs-panel p-6 space-y-4"
             >
               <h2 className="font-display text-base font-semibold">Profile & Personal Workspace</h2>
               <div>
@@ -302,7 +302,7 @@ export function SettingsPage() {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
                 />
               </div>
               <div>
@@ -314,7 +314,7 @@ export function SettingsPage() {
                   required
                   value={workspaceName}
                   onChange={(e) => setWorkspaceName(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -326,7 +326,7 @@ export function SettingsPage() {
                     id="ws-tz"
                     value={timezone}
                     onChange={(e) => setTimezone(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                    className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
                   />
                 </div>
                 <div>
@@ -340,14 +340,14 @@ export function SettingsPage() {
                     max={365}
                     value={retentionDays}
                     onChange={(e) => setRetentionDays(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] tabular-nums"
+                    className="w-full px-3 py-2 text-sm rounded-lg fs-inset tabular-nums"
                   />
                 </div>
               </div>
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium"
+                className="px-4 py-2 rounded-lg bg-accent hover:bg-accent-deep text-white text-sm font-medium"
               >
                 {savingProfile ? 'Saving...' : 'Save Workspace Settings'}
               </button>
@@ -356,7 +356,7 @@ export function SettingsPage() {
             <div className="space-y-6">
               <form
                 onSubmit={handlePasswordChange}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-6 space-y-4"
+                className="rounded-xl fs-panel p-6 space-y-4"
               >
                 <h2 className="font-display text-base font-semibold">Update Password</h2>
                 <div>
@@ -369,7 +369,7 @@ export function SettingsPage() {
                     required
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                    className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
                   />
                 </div>
                 <div>
@@ -383,13 +383,13 @@ export function SettingsPage() {
                     minLength={8}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                    className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={savingPassword}
-                  className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] text-sm font-medium"
+                  className="px-4 py-2 rounded-lg border fs-border hover:border-accent text-sm font-medium"
                 >
                   {savingPassword ? 'Updating...' : 'Change Password'}
                 </button>
@@ -427,7 +427,7 @@ export function SettingsPage() {
               </div>
             )}
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="rounded-xl fs-panel divide-y divide-slate-100 dark:divide-slate-800">
               {prefs.map((p) => {
                 const meta = NOTIFICATION_LABELS[p.notification_type] || {
                   title: p.notification_type,
@@ -452,8 +452,8 @@ export function SettingsPage() {
               })}
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] overflow-x-auto">
-              <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800">
+            <div className="rounded-xl fs-panel overflow-x-auto">
+              <div className="px-5 py-3 border-b fs-border">
                 <h3 className="font-display text-sm font-semibold">Recent Notification Deliveries</h3>
               </div>
               {deliveries.length === 0 ? (
@@ -461,7 +461,7 @@ export function SettingsPage() {
               ) : (
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                    <tr className="border-b fs-border text-slate-500">
                       <th className="py-2.5 px-4">Type</th>
                       <th className="py-2.5 px-4">Subject</th>
                       <th className="py-2.5 px-4">Status</th>
@@ -491,7 +491,7 @@ export function SettingsPage() {
           <div className="space-y-5">
             <form
               onSubmit={handleCreateApiKey}
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-5 flex flex-col sm:flex-row gap-3 items-end"
+              className="rounded-xl fs-panel p-5 flex flex-col sm:flex-row gap-3 items-end"
             >
               <div className="flex-1 w-full">
                 <label htmlFor="api-key-name" className="block text-xs font-medium mb-1">
@@ -503,12 +503,12 @@ export function SettingsPage() {
                   value={newKeyName}
                   onChange={(e) => setNewKeyName(e.target.value)}
                   placeholder="CLI Automation Token"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
                 />
               </div>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent hover:bg-accent-deep text-white text-sm font-medium whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 <span>Generate API Key</span>
@@ -539,7 +539,7 @@ export function SettingsPage() {
               </div>
             )}
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] overflow-x-auto">
+            <div className="rounded-xl fs-panel overflow-x-auto">
               {apiKeys.length === 0 ? (
                 <p className="p-8 text-center text-xs text-slate-500">
                   No workspace API keys generated yet.
@@ -547,7 +547,7 @@ export function SettingsPage() {
               ) : (
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+                    <tr className="border-b fs-border text-xs text-slate-500">
                       <th className="py-3 px-4">Name</th>
                       <th className="py-3 px-4">Prefix</th>
                       <th className="py-3 px-4">Last Used</th>
@@ -593,27 +593,27 @@ export function SettingsPage() {
         {/* Workspace Files */}
         {tab === 'files' && (
           <div className="space-y-4">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-5 flex items-center justify-between gap-4">
+            <div className="rounded-xl fs-panel p-5 flex items-center justify-between gap-4">
               <div>
                 <h2 className="font-display text-sm font-semibold">Workspace Storage Files</h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Private files scoped strictly to your workspace (<code className="font-mono">{user?.workspace?.id}</code>).
                 </p>
               </div>
-              <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer whitespace-nowrap">
+              <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent hover:bg-accent-deep text-white text-xs font-semibold cursor-pointer whitespace-nowrap">
                 <Upload className="w-3.5 h-3.5" />
                 <span>{uploading ? 'Uploading...' : 'Upload File'}</span>
                 <input type="file" onChange={handleFileUpload} className="hidden" />
               </label>
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] overflow-x-auto">
+            <div className="rounded-xl fs-panel overflow-x-auto">
               {files.length === 0 ? (
                 <p className="p-8 text-center text-xs text-slate-500">No files uploaded yet.</p>
               ) : (
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+                    <tr className="border-b fs-border text-xs text-slate-500">
                       <th className="py-3 px-4">File Name</th>
                       <th className="py-3 px-4">Type</th>
                       <th className="py-3 px-4">Size</th>
@@ -632,7 +632,7 @@ export function SettingsPage() {
                           <div className="inline-flex items-center gap-2">
                             <a
                               href={`/api/files/${f.id}/download`}
-                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB]"
+                              className="p-1.5 rounded-lg border fs-border hover:border-accent"
                               aria-label={`Download ${f.file_name}`}
                             >
                               <Download className="w-3.5 h-3.5" />
@@ -641,7 +641,7 @@ export function SettingsPage() {
                               type="button"
                               onClick={() => handleDeleteFile(f.id)}
                               aria-label={`Delete ${f.file_name}`}
-                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:text-rose-600"
+                              className="p-1.5 rounded-lg border fs-border hover:text-rose-600"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -659,7 +659,7 @@ export function SettingsPage() {
         {/* Environment & Migrations */}
         {tab === 'system' && (
           <div className="space-y-6">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-5">
+            <div className="rounded-xl fs-panel p-5">
               <h2 className="font-display text-base font-semibold mb-3">
                 Server Provider & Security Configuration Status
               </h2>
@@ -676,7 +676,7 @@ export function SettingsPage() {
                 ].map((item) => (
                   <div
                     key={item.label}
-                    className="rounded-lg border border-slate-200 dark:border-slate-700/80 p-3 flex items-center justify-between"
+                    className="rounded-lg border fs-border p-3 flex items-center justify-between"
                   >
                     <span className="font-medium">{item.label}</span>
                     <span
@@ -694,7 +694,7 @@ export function SettingsPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-5 space-y-2 text-xs text-slate-600 dark:text-slate-400">
+            <div className="rounded-xl fs-panel p-5 space-y-2 text-xs text-slate-600 dark:text-slate-400">
               <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Manual Supabase Migration Instructions
               </h3>

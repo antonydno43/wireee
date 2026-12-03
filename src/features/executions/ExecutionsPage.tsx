@@ -54,7 +54,7 @@ export function ExecutionsPage() {
         <button
           type="button"
           onClick={loadExecutions}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] text-sm font-medium"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg fs-inset text-sm font-medium"
         >
           <RefreshCw className="w-4 h-4" />
           <span>Refresh</span>
@@ -62,7 +62,7 @@ export function ExecutionsPage() {
       }
     >
       <div className="space-y-5">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-4 flex flex-col md:flex-row gap-3 md:items-center justify-between">
+        <div className="rounded-xl fs-panel p-4 flex flex-col md:flex-row gap-3 md:items-center justify-between">
           <div className="relative flex-1 max-w-sm">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
             <input
@@ -71,11 +71,11 @@ export function ExecutionsPage() {
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by workflow or execution ID..."
               aria-label="Search executions"
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg fs-inset"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#222E40]">
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg fs-chip">
             {(['all', 'succeeded', 'failed', 'running', 'waiting', 'cancelled'] as const).map((st) => (
               <button
                 key={st}
@@ -83,7 +83,7 @@ export function ExecutionsPage() {
                 onClick={() => setStatusFilter(st)}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md capitalize whitespace-nowrap ${
                   statusFilter === st
-                    ? 'bg-white dark:bg-[#1B2434] text-slate-900 dark:text-white shadow-xs'
+                    ? 'bg-white dark:bg-surface-1 text-slate-900 dark:text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
@@ -96,11 +96,11 @@ export function ExecutionsPage() {
         {loading ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1B2434] animate-pulse" />
+              <div key={i} className="h-16 rounded-xl border fs-border bg-white dark:bg-surface-1 animate-pulse" />
             ))}
           </div>
         ) : executions.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-12 text-center">
+          <div className="rounded-xl fs-panel p-12 text-center">
             <Activity className="w-8 h-8 mx-auto text-slate-400 mb-2" />
             <h2 className="font-display text-base font-semibold">No executions found</h2>
             <p className="text-sm text-slate-500 mt-1">
@@ -108,10 +108,10 @@ export function ExecutionsPage() {
             </p>
           </div>
         ) : (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] overflow-x-auto">
+          <div className="rounded-xl fs-panel overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <tr className="border-b fs-border text-xs font-medium text-slate-500 dark:text-slate-400">
                   <th className="py-3 px-4">Workflow</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4">Trigger</th>

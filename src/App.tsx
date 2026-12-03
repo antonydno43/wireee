@@ -67,7 +67,7 @@ function AppRoutes() {
   const renderPage = () => {
     if (!authChecked) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-[#F5F7FB] dark:bg-[#111827] text-slate-600 dark:text-slate-300 text-sm">
+        <div className="min-h-screen flex items-center justify-center fs-canvas text-slate-600 dark:text-slate-300 text-sm">
           Loading Flow Studio...
         </div>
       );

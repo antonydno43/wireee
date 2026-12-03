@@ -100,7 +100,7 @@ export function DashboardPage() {
           type="button"
           onClick={() => handleCreateFromTemplate()}
           disabled={creating}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent hover:bg-accent-deep text-white text-sm font-medium whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>{creating ? 'Creating...' : 'Create Workflow'}</span>
@@ -110,14 +110,14 @@ export function DashboardPage() {
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-28 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-[#1B2434] animate-pulse" />
+            <div key={i} className="h-28 rounded-xl border fs-border bg-white/80 dark:bg-surface-1 animate-pulse" />
           ))}
         </div>
       ) : data ? (
         <div className="space-y-6">
           {/* KPI Strip */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-5">
+            <div className="rounded-xl fs-panel p-5">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Workflows</p>
               <div className="mt-2 flex items-baseline justify-between">
                 <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
@@ -129,7 +129,7 @@ export function DashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-5">
+            <div className="rounded-xl fs-panel p-5">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Executions</p>
               <div className="mt-2 flex items-baseline justify-between">
                 <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
@@ -141,7 +141,7 @@ export function DashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-5">
+            <div className="rounded-xl fs-panel p-5">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Success Rate</p>
               <div className="mt-2 flex items-baseline justify-between">
                 <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
@@ -153,7 +153,7 @@ export function DashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-5">
+            <div className="rounded-xl fs-panel p-5">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Monthly Usage ({data.plan.name})
               </p>
@@ -165,7 +165,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => navigate('/billing')}
-                  className="text-xs font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline"
+                  className="text-xs font-medium text-accent hover:underline"
                 >
                   Plan details
                 </button>
@@ -175,7 +175,7 @@ export function DashboardPage() {
 
           {/* Empty state starter banner if zero workflows */}
           {data.metrics.totalWorkflows === 0 && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1B2434] p-6">
+            <div className="rounded-xl border fs-border bg-white dark:bg-surface-1 p-6">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                   <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
@@ -191,7 +191,7 @@ export function DashboardPage() {
                       key={tpl.id}
                       type="button"
                       onClick={() => handleCreateFromTemplate(tpl.id)}
-                      className="px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] hover:text-[#2563EB] transition-colors"
+                      className="px-3.5 py-2 text-xs font-medium rounded-lg border fs-border hover:border-accent hover:text-accent transition-colors"
                     >
                       Use: {tpl.name}
                     </button>
@@ -207,7 +207,7 @@ export function DashboardPage() {
               <DashboardStats activityChart={data.activityChart} />
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-5 flex flex-col justify-between">
+            <div className="rounded-xl fs-panel p-5 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -216,7 +216,7 @@ export function DashboardPage() {
                   <button
                     type="button"
                     onClick={() => navigate('/connections')}
-                    className="text-xs font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline"
+                    className="text-xs font-medium text-accent hover:underline"
                   >
                     Manage
                   </button>
@@ -267,7 +267,7 @@ export function DashboardPage() {
                         key={fw.id}
                         type="button"
                         onClick={() => navigate(`/workflows/${fw.id}/editor`)}
-                        className="w-full flex items-center justify-between text-left text-sm py-1 hover:text-[#2563EB]"
+                        className="w-full flex items-center justify-between text-left text-sm py-1 hover:text-accent"
                       >
                         <span className="flex items-center gap-1.5 truncate">
                           <Star className="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -284,13 +284,13 @@ export function DashboardPage() {
 
           {/* Recent Workflows & Recent Executions */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-5">
+            <div className="rounded-xl fs-panel p-5">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="font-display text-base font-semibold">Recently Modified Workflows</h2>
                 <button
                   type="button"
                   onClick={() => navigate('/workflows')}
-                  className="text-xs font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline"
+                  className="text-xs font-medium text-accent hover:underline"
                 >
                   View all
                 </button>
@@ -306,7 +306,7 @@ export function DashboardPage() {
                         onClick={() => navigate(`/workflows/${wf.id}/editor`)}
                         className="text-left min-w-0 flex-1 group"
                       >
-                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100 group-hover:text-[#2563EB] truncate">
+                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100 group-hover:text-accent truncate">
                           {wf.name}
                         </p>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
@@ -316,7 +316,7 @@ export function DashboardPage() {
                       <button
                         type="button"
                         onClick={() => navigate(`/workflows/${wf.id}/editor`)}
-                        className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                        className="px-3 py-1.5 text-xs font-medium rounded-lg border fs-border hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
                       >
                         Open Editor
                       </button>
@@ -326,13 +326,13 @@ export function DashboardPage() {
               )}
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-5">
+            <div className="rounded-xl fs-panel p-5">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="font-display text-base font-semibold">Recent Executions</h2>
                 <button
                   type="button"
                   onClick={() => navigate('/executions')}
-                  className="text-xs font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline"
+                  className="text-xs font-medium text-accent hover:underline"
                 >
                   View all
                 </button>

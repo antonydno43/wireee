@@ -52,9 +52,9 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       <div
         role="alert"
         data-testid="error-boundary-fallback"
-        className="min-h-screen flex items-center justify-center bg-[#F5F7FB] dark:bg-[#111827] px-4 py-12 text-[#202A3B] dark:text-[#F3F4F6]"
+        className="min-h-screen flex items-center justify-center fs-canvas px-4 py-12 text-ink"
       >
-        <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1B2434] p-6 sm:p-8 shadow-lg space-y-5">
+        <div className="w-full max-w-md rounded-xl border fs-border bg-white dark:bg-surface-1 p-6 sm:p-8 shadow-lg space-y-5">
           <div className="flex items-start gap-3.5">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/70 text-rose-600 dark:text-rose-400">
               <AlertTriangle className="w-5 h-5" />
@@ -70,7 +70,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           </div>
 
           {message && (
-            <div className="rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-[#111827] px-3.5 py-2.5 text-xs font-mono text-rose-700 dark:text-rose-300 break-words">
+            <div className="rounded-lg border fs-border bg-slate-50 dark:bg-surface-0 px-3.5 py-2.5 text-xs font-mono text-rose-700 dark:text-rose-300 break-words">
               {message}
             </div>
           )}
@@ -80,7 +80,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               type="button"
               data-testid="error-boundary-reset"
               onClick={this.handleReset}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-accent hover:bg-accent-deep text-white text-sm font-medium transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
               <span>Reset</span>
@@ -93,7 +93,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                 window.history.pushState({}, '', '/dashboard');
                 window.dispatchEvent(new PopStateEvent('popstate'));
               }}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 transition-colors"
             >
               <Home className="w-4 h-4" />
               <span>Go to Dashboard</span>

@@ -90,9 +90,9 @@ export function TemplatePreviewModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] shadow-2xl overflow-hidden">
+      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-xl fs-raised shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4 shrink-0">
+        <div className="px-6 py-4 border-b fs-border flex items-start justify-between gap-4 shrink-0">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>{template.category}</span>
@@ -114,7 +114,7 @@ export function TemplatePreviewModal({
               {template.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#222E40] text-slate-700 dark:text-slate-300"
+                  className="px-2 py-0.5 text-[11px] font-medium rounded-md border fs-border fs-chip text-slate-700 dark:text-slate-300"
                 >
                   {tag}
                 </span>
@@ -154,10 +154,10 @@ export function TemplatePreviewModal({
                   {template.graph.nodes.map((node, index) => (
                     <li
                       key={node.id}
-                      className="rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-[#111827]/60 px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                      className="rounded-lg border fs-border bg-slate-50/60 dark:bg-surface-0/60 px-3 py-2 flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-5 h-5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-[#60A5FA] font-semibold text-[11px] flex items-center justify-center shrink-0 tabular-nums">
+                        <span className="w-5 h-5 rounded-md bg-accent-soft text-accent font-semibold text-[11px] flex items-center justify-center shrink-0 tabular-nums">
                           {index + 1}
                         </span>
                         <div className="min-w-0">
@@ -192,7 +192,7 @@ export function TemplatePreviewModal({
                     setTriggerJson(e.target.value);
                     if (jsonError) setJsonError(null);
                   }}
-                  className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#2563EB]"
+                  className="w-full px-3 py-2 text-xs font-mono rounded-lg border fs-border bg-white dark:bg-surface-0 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-accent"
                 />
                 {jsonError && (
                   <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{jsonError}</p>
@@ -222,7 +222,7 @@ export function TemplatePreviewModal({
 
               {!dryRunResult && !runningDryRun && !dryRunError && (
                 <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center space-y-2">
-                  <Play className="w-5 h-5 mx-auto text-[#2563EB] dark:text-[#60A5FA]" />
+                  <Play className="w-5 h-5 mx-auto text-accent" />
                   <p className="text-xs font-medium text-slate-700 dark:text-slate-200">
                     Preview simulated execution before creating a workflow
                   </p>
@@ -233,8 +233,8 @@ export function TemplatePreviewModal({
               )}
 
               {runningDryRun && (
-                <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-6 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#2563EB]" />
+                <div className="rounded-xl border fs-border p-6 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-accent" />
                   <span>Running dry-run simulation...</span>
                 </div>
               )}
@@ -275,7 +275,7 @@ export function TemplatePreviewModal({
                     {dryRunResult.steps.map((step) => (
                       <div
                         key={step.node_id}
-                        className="rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-[#111827] p-2.5 space-y-1.5"
+                        className="rounded-lg border fs-border bg-slate-50/70 dark:bg-surface-0 p-2.5 space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
@@ -312,7 +312,7 @@ export function TemplatePreviewModal({
                     </p>
                     <pre
                       data-testid="template-dry-run-final-output"
-                      className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#111827] font-mono text-[11px] text-slate-800 dark:text-slate-200 overflow-x-auto max-h-36 whitespace-pre-wrap break-all"
+                      className="p-2.5 rounded-lg border fs-border bg-slate-50 dark:bg-surface-0 font-mono text-[11px] text-slate-800 dark:text-slate-200 overflow-x-auto max-h-36 whitespace-pre-wrap break-all"
                     >
                       {JSON.stringify(dryRunResult.finalOutput ?? {}, null, 2)}
                     </pre>
@@ -324,13 +324,13 @@ export function TemplatePreviewModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#111827]/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-6 py-4 border-t fs-border bg-slate-50/70 dark:bg-surface-0/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             data-testid="template-test-run-btn"
             onClick={handleTestRun}
             disabled={runningDryRun || creating}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#2563EB] text-[#2563EB] dark:text-[#60A5FA] hover:bg-blue-50/70 dark:hover:bg-blue-950/40 disabled:opacity-60 text-xs font-semibold transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-accent text-accent hover:bg-accent-soft dark:hover:bg-accent-soft disabled:opacity-60 text-xs font-semibold transition-colors"
           >
             {runningDryRun ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -344,7 +344,7 @@ export function TemplatePreviewModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="px-3.5 py-2 rounded-lg border fs-border text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               Cancel
             </button>
@@ -353,7 +353,7 @@ export function TemplatePreviewModal({
               data-testid="template-use-btn"
               disabled={creating}
               onClick={() => onUseTemplate(template.id)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-60 text-white text-xs font-semibold transition-colors"
             >
               {creating ? (
                 <>

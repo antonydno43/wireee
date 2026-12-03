@@ -28,13 +28,13 @@ export interface FlowNodeData extends Record<string, unknown> {
 function getCategoryAccent(category: string) {
   switch (category) {
     case 'triggers':
-      return 'border-blue-500/40 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300';
+      return 'border-accent/40 bg-accent-soft text-accent-ink dark:text-accent-ink';
     case 'control':
-      return 'border-violet-500/40 bg-violet-50/70 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300';
+      return 'border-amber-500/40 bg-amber-50/70 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300';
     case 'http':
-      return 'border-teal-500/40 bg-teal-50/70 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300';
+      return 'border-cyan-500/40 bg-cyan-50/70 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300';
     case 'integrations':
-      return 'border-indigo-500/40 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300';
+      return 'border-violet-500/40 bg-violet-50/70 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300';
     default:
       return 'border-slate-300 dark:border-slate-600 bg-slate-100/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300';
   }
@@ -64,12 +64,12 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps) {
 
   return (
     <div
-      className={`min-w-[220px] max-w-[260px] rounded-xl border bg-white/95 dark:bg-[#1B2434]/95 backdrop-blur-md shadow-xs transition-all ${
+      className={`min-w-[220px] max-w-[260px] rounded-xl border bg-white/95 dark:bg-surface-1/95 backdrop-blur-md shadow-xs transition-all ${
         nodeData.hasValidationError
           ? 'border-rose-500 ring-2 ring-rose-500/20'
           : selected
-            ? 'border-[#2563EB] ring-2 ring-[#2563EB]/25'
-            : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+            ? 'border-accent ring-2 ring-accent/25'
+            : 'fs-border hover:border-slate-300 dark:hover:border-slate-600'
       }`}
     >
       {/* Input Handle */}
@@ -79,7 +79,7 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps) {
           type="target"
           position={Position.Left}
           id={port.id}
-          className="!w-3 !h-3 !bg-slate-400 dark:!bg-slate-500 !border-2 !border-white dark:!border-[#1B2434]"
+          className="!w-3 !h-3 !bg-slate-400 dark:!bg-slate-500 !border-2 !border-white dark:!border-surface-1"
         />
       ))}
 
@@ -111,7 +111,7 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps) {
             <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
           )}
           {execStatus === 'running' && (
-            <Loader2 className="w-4 h-4 text-[#2563EB] animate-spin shrink-0" />
+            <Loader2 className="w-4 h-4 text-accent animate-spin shrink-0" />
           )}
           {!execStatus && nodeData.hasValidationError && (
             <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
@@ -144,7 +144,7 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps) {
           type="source"
           position={Position.Right}
           id={outputPorts[0].id}
-          className="!w-3 !h-3 !bg-[#2563EB] !border-2 !border-white dark:!border-[#1B2434]"
+          className="!w-3 !h-3 !bg-accent !border-2 !border-white dark:!border-surface-1"
         />
       )}
 
@@ -159,7 +159,7 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps) {
                   position={Position.Right}
                   id={port.id}
                   style={{ top: '50%', right: '-18px' }}
-                  className={`!w-3 !h-3 !border-2 !border-white dark:!border-[#1B2434] ${
+                  className={`!w-3 !h-3 !border-2 !border-white dark:!border-surface-1 ${
                     port.id === 'true'
                       ? '!bg-emerald-500'
                       : port.id === 'false'

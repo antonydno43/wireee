@@ -213,9 +213,9 @@ export function ConnectionsPage() {
   return (
     <AppShell title="Encrypted Connections Vault">
       <div className="space-y-6">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-4 flex items-center justify-between gap-4">
+        <div className="rounded-xl fs-panel p-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Shield className="w-5 h-5 text-[#2563EB] shrink-0" />
+            <Shield className="w-5 h-5 text-accent shrink-0" />
             <div>
               <p className="text-sm font-semibold">AES-256-GCM Server-Side Encryption</p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -241,7 +241,7 @@ export function ConnectionsPage() {
               return (
                 <div
                   key={p.id}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-4 flex flex-col justify-between gap-3"
+                  className="rounded-xl fs-panel p-4 flex flex-col justify-between gap-3"
                 >
                   <div>
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{p.name}</h3>
@@ -251,7 +251,7 @@ export function ConnectionsPage() {
                     <button
                       type="button"
                       onClick={() => handleOAuthPopup(p.id)}
-                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] text-xs font-medium"
+                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border fs-border hover:border-accent text-xs font-medium"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>{oauthReady ? 'Connect OAuth2' : 'Configuration Required'}</span>
@@ -264,7 +264,7 @@ export function ConnectionsPage() {
                         setConnName(p.name);
                         setCredsInput({});
                       }}
-                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-medium"
+                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-accent hover:bg-accent-deep text-white text-xs font-medium"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add Connection</span>
@@ -277,8 +277,8 @@ export function ConnectionsPage() {
         </div>
 
         {/* Saved Connections Table */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] overflow-x-auto">
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="rounded-xl fs-panel overflow-x-auto">
+          <div className="px-5 py-4 border-b fs-border">
             <h2 className="font-display text-base font-semibold">Saved Workspace Connections</h2>
           </div>
           {loading ? (
@@ -291,7 +291,7 @@ export function ConnectionsPage() {
           ) : (
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500">
+                <tr className="border-b fs-border text-xs font-medium text-slate-500">
                   <th className="py-3 px-4">Name</th>
                   <th className="py-3 px-4">Provider</th>
                   <th className="py-3 px-4">Masked Hint</th>
@@ -330,7 +330,7 @@ export function ConnectionsPage() {
                           type="button"
                           disabled={testingId === c.id}
                           onClick={() => handleTest(c.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB]"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border fs-border hover:border-accent"
                         >
                           <RefreshCw className={`w-3 h-3 ${testingId === c.id ? 'animate-spin' : ''}`} />
                           <span>Test</span>
@@ -339,7 +339,7 @@ export function ConnectionsPage() {
                           type="button"
                           onClick={() => setDeleteTarget(c)}
                           aria-label={`Delete ${c.connection_name}`}
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:text-rose-600"
+                          className="p-1.5 rounded-lg border fs-border hover:text-rose-600"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -358,7 +358,7 @@ export function ConnectionsPage() {
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
           <form
             onSubmit={handleSaveSecretConnection}
-            className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] p-6 shadow-xl space-y-4"
+            className="w-full max-w-md rounded-xl fs-raised p-6 shadow-xl space-y-4"
           >
             <h2 className="font-display text-lg font-semibold">Connect {modalProvider.name}</h2>
             <div>
@@ -370,7 +370,7 @@ export function ConnectionsPage() {
                 required
                 value={connName}
                 onChange={(e) => setConnName(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
               />
             </div>
 
@@ -385,7 +385,7 @@ export function ConnectionsPage() {
                   value={credsInput[f.key] || ''}
                   onChange={(e) => setCredsInput((p) => ({ ...p, [f.key]: e.target.value }))}
                   placeholder={f.placeholder}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
                 />
               </div>
             ))}
@@ -394,14 +394,14 @@ export function ConnectionsPage() {
               <button
                 type="button"
                 onClick={() => setModalProvider(null)}
-                className="px-4 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700"
+                className="px-4 py-2 text-sm rounded-lg border fs-border"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2 text-sm font-medium rounded-lg bg-[#2563EB] text-white"
+                className="px-4 py-2 text-sm font-medium rounded-lg bg-accent text-white"
               >
                 {saving ? 'Encrypting & Testing...' : 'Encrypt & Save'}
               </button>

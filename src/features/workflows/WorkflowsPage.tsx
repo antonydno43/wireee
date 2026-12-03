@@ -445,7 +445,7 @@ export function WorkflowsPage() {
             disabled={exportingBackup || workflows.length === 0}
             onClick={() => handleExportBundle()}
             aria-label="Export Backup JSON"
-            className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] text-xs sm:text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+            className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg fs-inset text-xs sm:text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
             <span>{exportingBackup ? 'Exporting...' : 'Export Backup'}</span>
@@ -455,7 +455,7 @@ export function WorkflowsPage() {
             data-testid="import-json-btn"
             onClick={() => setImportModalOpen(true)}
             aria-label="Import JSON"
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] text-xs sm:text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg fs-inset text-xs sm:text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
           >
             <Upload className="w-4 h-4" />
             <span className="hidden sm:inline">Import JSON</span>
@@ -465,7 +465,7 @@ export function WorkflowsPage() {
             type="button"
             onClick={() => setCreateModalOpen(true)}
             aria-label="New Workflow"
-            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs sm:text-sm font-medium whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-accent hover:bg-accent-deep text-white text-xs sm:text-sm font-medium whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             <span className="hidden sm:inline">New Workflow</span>
@@ -488,7 +488,7 @@ export function WorkflowsPage() {
         <section
           aria-label="Search and filter workflows"
           data-testid="workflows-search-filter-bar"
-          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-4 space-y-3"
+          className="rounded-xl fs-panel p-4 space-y-3"
         >
           <div className="flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
             <div className="flex flex-wrap items-center gap-2 flex-1">
@@ -501,7 +501,7 @@ export function WorkflowsPage() {
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search by name, tag, or status..."
                   aria-label="Search workflows by name, tag, or status"
-                  className="w-full pl-9 pr-8 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] focus:outline-none focus:border-[#2563EB]"
+                  className="w-full pl-9 pr-8 py-2 text-sm rounded-lg fs-inset focus:outline-none focus:border-accent"
                 />
                 {query && (
                   <button
@@ -519,7 +519,7 @@ export function WorkflowsPage() {
               <div
                 role="tablist"
                 aria-label="Filter by workflow status"
-                className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#222E40]"
+                className="flex flex-wrap items-center gap-1 p-1 rounded-lg fs-chip"
               >
                 {(['all', 'active', 'draft', 'inactive', 'archived'] as const).map((st) => (
                   <button
@@ -531,7 +531,7 @@ export function WorkflowsPage() {
                     onClick={() => setStatusFilter(st)}
                     className={`px-3 py-1.5 text-xs font-medium rounded-md capitalize whitespace-nowrap transition-colors ${
                       statusFilter === st
-                        ? 'bg-white dark:bg-[#1B2434] text-slate-900 dark:text-white shadow-xs'
+                        ? 'bg-white dark:bg-surface-1 text-slate-900 dark:text-white shadow-xs'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
@@ -547,7 +547,7 @@ export function WorkflowsPage() {
                 data-testid="tag-filter-select"
                 value={tagFilter}
                 onChange={(e) => setTagFilter(e.target.value)}
-                className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                className="px-3 py-2 text-xs font-medium rounded-lg fs-inset"
               >
                 <option value="all">All Tags</option>
                 {availableTags.map((tag) => (
@@ -561,7 +561,7 @@ export function WorkflowsPage() {
                 aria-label="Filter by folder"
                 value={folderFilter}
                 onChange={(e) => setFolderFilter(e.target.value)}
-                className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                className="px-3 py-2 text-xs font-medium rounded-lg fs-inset"
               >
                 <option value="all">All Folders</option>
                 {folders.map((f) => (
@@ -578,7 +578,7 @@ export function WorkflowsPage() {
                 className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border whitespace-nowrap ${
                   onlyFavorites
                     ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
-                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    : 'fs-border text-slate-600 dark:text-slate-300'
                 }`}
               >
                 <Star className="w-3.5 h-3.5" />
@@ -589,7 +589,7 @@ export function WorkflowsPage() {
                 aria-label="Sort workflows"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as 'updated' | 'name')}
-                className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                className="px-3 py-2 text-xs font-medium rounded-lg fs-inset"
               >
                 <option value="updated">Last Modified</option>
                 <option value="name">Name (A–Z)</option>
@@ -612,8 +612,8 @@ export function WorkflowsPage() {
                       onClick={() => setTagFilter('all')}
                       className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
                         tagFilter === 'all'
-                          ? 'border-[#2563EB] bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-[#60A5FA]'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                          ? 'border-accent bg-accent-soft text-accent'
+                          : 'fs-border text-slate-600 dark:text-slate-300 hover:border-slate-300'
                       }`}
                     >
                       All
@@ -628,8 +628,8 @@ export function WorkflowsPage() {
                           onClick={() => setTagFilter(active ? 'all' : tag)}
                           className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
                             active
-                              ? 'border-[#2563EB] bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-[#60A5FA]'
-                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                              ? 'border-accent bg-accent-soft text-accent'
+                              : 'fs-border text-slate-600 dark:text-slate-300 hover:border-slate-300'
                           }`}
                         >
                           {tag}
@@ -649,7 +649,7 @@ export function WorkflowsPage() {
                     type="button"
                     data-testid="clear-workflow-filters"
                     onClick={clearAllFilters}
-                    className="font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+                    className="font-medium text-accent hover:underline whitespace-nowrap"
                   >
                     Clear filters
                   </button>
@@ -668,12 +668,12 @@ export function WorkflowsPage() {
               onChange={(e) => setNewFolderName(e.target.value)}
               placeholder="New folder name..."
               aria-label="New folder name"
-              className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+              className="px-3 py-1.5 text-xs rounded-lg fs-inset"
             />
             <button
               type="button"
               onClick={handleCreateFolder}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg fs-raised hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
             >
               <FolderPlus className="w-3.5 h-3.5" />
               <span>Add Folder</span>
@@ -683,7 +683,7 @@ export function WorkflowsPage() {
             type="button"
             disabled={exportingBackup || workflows.length === 0}
             onClick={() => handleExportBundle()}
-            className="md:hidden inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+            className="md:hidden inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg fs-raised hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             <span>{exportingBackup ? 'Exporting...' : 'Export Backup'}</span>
@@ -694,11 +694,11 @@ export function WorkflowsPage() {
         {loading ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-20 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1B2434] animate-pulse" />
+              <div key={i} className="h-20 rounded-xl border fs-border bg-white dark:bg-surface-1 animate-pulse" />
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-12 text-center">
+          <div className="rounded-xl fs-panel p-12 text-center">
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
               {hasActiveFilters ? 'No workflows match your filters' : 'No workflows yet'}
             </h2>
@@ -711,7 +711,7 @@ export function WorkflowsPage() {
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] text-sm font-medium"
+                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border fs-border hover:border-accent text-sm font-medium"
               >
                 <X className="w-4 h-4" />
                 <span>Reset Filters</span>
@@ -720,7 +720,7 @@ export function WorkflowsPage() {
               <button
                 type="button"
                 onClick={() => setCreateModalOpen(true)}
-                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2563EB] text-white text-sm font-medium"
+                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-white text-sm font-medium"
               >
                 <Plus className="w-4 h-4" />
                 <span>Create First Workflow</span>
@@ -728,10 +728,10 @@ export function WorkflowsPage() {
             )}
           </div>
         ) : (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] overflow-x-auto">
+          <div className="rounded-xl fs-panel overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <tr className="border-b fs-border text-xs font-medium text-slate-500 dark:text-slate-400">
                   <th className="py-3 pl-4 pr-2 w-10">
                     <input
                       ref={selectAllRef}
@@ -740,7 +740,7 @@ export function WorkflowsPage() {
                       checked={allVisibleSelected}
                       onChange={() => setSelectedIds((prev) => toggleSelectAllVisible(prev, visibleIds))}
                       aria-label="Select all visible workflows"
-                      className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-[#2563EB] focus:ring-[#2563EB] cursor-pointer accent-[#2563EB]"
+                      className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-accent focus:ring-accent cursor-pointer accent-accent"
                     />
                   </th>
                   <th className="py-3 px-4">Workflow</th>
@@ -759,7 +759,7 @@ export function WorkflowsPage() {
                     data-testid={`workflow-row-${wf.id}`}
                     className={`transition-colors ${
                       isSelected
-                        ? 'bg-blue-50/70 dark:bg-blue-950/30'
+                        ? 'bg-accent-soft dark:bg-accent-soft'
                         : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
                     }`}
                   >
@@ -770,7 +770,7 @@ export function WorkflowsPage() {
                         checked={isSelected}
                         onChange={() => setSelectedIds((prev) => toggleWorkflowSelection(prev, wf.id))}
                         aria-label={`Select ${wf.name}`}
-                        className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-[#2563EB] focus:ring-[#2563EB] cursor-pointer accent-[#2563EB]"
+                        className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-accent focus:ring-accent cursor-pointer accent-accent"
                       />
                     </td>
                     <td className="py-3.5 px-4 min-w-[180px]">
@@ -791,7 +791,7 @@ export function WorkflowsPage() {
                             onClick={() => navigate(`/workflows/${wf.id}/editor`)}
                             className="text-left group block"
                           >
-                            <p className="font-medium text-slate-900 dark:text-slate-100 group-hover:text-[#2563EB]">
+                            <p className="font-medium text-slate-900 dark:text-slate-100 group-hover:text-accent">
                               {wf.name}
                             </p>
                             <p className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
@@ -806,7 +806,7 @@ export function WorkflowsPage() {
                                   key={tag}
                                   type="button"
                                   onClick={() => setTagFilter(tag)}
-                                  className="text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#2563EB] dark:hover:text-[#60A5FA] whitespace-nowrap"
+                                  className="text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-accent whitespace-nowrap"
                                 >
                                   #{tag}
                                 </button>
@@ -850,7 +850,7 @@ export function WorkflowsPage() {
                         <button
                           type="button"
                           onClick={() => navigate(`/workflows/${wf.id}/editor`)}
-                          className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] hover:text-[#2563EB] inline-flex items-center gap-1"
+                          className="px-2.5 py-1.5 text-xs font-medium rounded-lg border fs-border hover:border-accent hover:text-accent inline-flex items-center gap-1"
                         >
                           <Play className="w-3 h-3" />
                           <span>Edit</span>
@@ -861,7 +861,7 @@ export function WorkflowsPage() {
                           onClick={() => openEditTagsModal(wf)}
                           aria-label={`Edit tags for ${wf.name}`}
                           title="Edit tags"
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="p-1.5 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800"
                         >
                           <Tag className="w-3.5 h-3.5 text-slate-500" />
                         </button>
@@ -870,7 +870,7 @@ export function WorkflowsPage() {
                           onClick={() => handleToggleActive(wf)}
                           aria-label={wf.status === 'active' ? `Deactivate ${wf.name}` : `Activate ${wf.name}`}
                           title={wf.status === 'active' ? 'Deactivate' : 'Activate'}
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="p-1.5 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800"
                         >
                           <Power className={`w-3.5 h-3.5 ${wf.status === 'active' ? 'text-emerald-600' : 'text-slate-500'}`} />
                         </button>
@@ -879,7 +879,7 @@ export function WorkflowsPage() {
                           onClick={() => handleDuplicate(wf)}
                           aria-label={`Duplicate ${wf.name}`}
                           title="Duplicate"
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="p-1.5 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
@@ -888,7 +888,7 @@ export function WorkflowsPage() {
                           onClick={() => handleExport(wf)}
                           aria-label={`Export ${wf.name}`}
                           title="Export JSON"
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="p-1.5 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800"
                         >
                           <Download className="w-3.5 h-3.5" />
                         </button>
@@ -898,7 +898,7 @@ export function WorkflowsPage() {
                             onClick={() => setConfirmDelete({ id: wf.id, name: wf.name, permanent: false })}
                             aria-label={`Archive ${wf.name}`}
                             title="Archive"
-                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:text-amber-600"
+                            className="p-1.5 rounded-lg border fs-border hover:text-amber-600"
                           >
                             <Archive className="w-3.5 h-3.5" />
                           </button>
@@ -908,7 +908,7 @@ export function WorkflowsPage() {
                           onClick={() => setConfirmDelete({ id: wf.id, name: wf.name, permanent: true })}
                           aria-label={`Delete ${wf.name}`}
                           title="Delete permanently"
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:text-rose-600"
+                          className="p-1.5 rounded-lg border fs-border hover:text-rose-600"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -929,10 +929,10 @@ export function WorkflowsPage() {
           role="region"
           aria-label="Bulk workflow actions"
           data-testid="bulk-action-bar"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-max max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-[#1B2434]/95 backdrop-blur-md shadow-xl px-3.5 sm:px-4 py-2.5 flex flex-wrap items-center justify-center gap-2 sm:gap-3"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-max max-w-[calc(100vw-2rem)] rounded-xl fs-panel shadow-xl px-3.5 sm:px-4 py-2.5 flex flex-wrap items-center justify-center gap-2 sm:gap-3"
         >
-          <div className="flex items-center gap-2 pr-2 sm:border-r border-slate-200 dark:border-slate-700">
-            <span className="inline-flex items-center justify-center min-w-6 h-6 px-2 rounded-md bg-[#2563EB] text-white text-xs font-semibold tabular-nums">
+          <div className="flex items-center gap-2 pr-2 sm:border-r fs-border">
+            <span className="inline-flex items-center justify-center min-w-6 h-6 px-2 rounded-md bg-accent text-white text-xs font-semibold tabular-nums">
               {selectedIds.length}
             </span>
             <span className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
@@ -956,7 +956,7 @@ export function WorkflowsPage() {
               data-testid="bulk-pause-btn"
               disabled={bulkBusy !== null}
               onClick={() => handleBulkAction('pause')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] hover:border-amber-500 hover:text-amber-600 dark:hover:text-amber-400 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg fs-inset hover:border-amber-500 hover:text-amber-600 dark:hover:text-amber-400 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors whitespace-nowrap"
             >
               <PauseCircle className="w-3.5 h-3.5" />
               <span>{bulkBusy === 'pause' ? 'Pausing...' : 'Pause'}</span>
@@ -967,7 +967,7 @@ export function WorkflowsPage() {
               data-testid="bulk-duplicate-btn"
               disabled={bulkBusy !== null}
               onClick={() => handleBulkAction('duplicate')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:text-[#60A5FA] text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg fs-inset hover:border-accent hover:text-accent text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors whitespace-nowrap"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>{bulkBusy === 'duplicate' ? 'Duplicating...' : 'Duplicate'}</span>
@@ -978,7 +978,7 @@ export function WorkflowsPage() {
               data-testid="bulk-export-btn"
               disabled={bulkBusy !== null}
               onClick={() => handleExportBundle(selectedIds)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:text-[#60A5FA] text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg fs-inset hover:border-accent hover:text-accent text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               <span>{bulkBusy === 'export' ? 'Exporting...' : 'Export JSON'}</span>
@@ -1003,7 +1003,7 @@ export function WorkflowsPage() {
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
           <form
             onSubmit={handleCreate}
-            className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] p-6 shadow-xl space-y-4"
+            className="w-full max-w-md rounded-xl fs-raised p-6 shadow-xl space-y-4"
           >
             <h2 className="font-display text-lg font-semibold">Create New Workflow</h2>
             <div>
@@ -1016,7 +1016,7 @@ export function WorkflowsPage() {
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="e.g., VIP Order Notification"
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
               />
             </div>
             <div>
@@ -1029,7 +1029,7 @@ export function WorkflowsPage() {
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
                 placeholder="What does this automation do?"
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
               />
             </div>
             {folders.length > 0 && (
@@ -1041,7 +1041,7 @@ export function WorkflowsPage() {
                   id="wf-folder"
                   value={newFolderId}
                   onChange={(e) => setNewFolderId(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
                 >
                   <option value="">No Folder</option>
                   {folders.map((f) => (
@@ -1059,7 +1059,7 @@ export function WorkflowsPage() {
                 value={newTagsInput}
                 onChange={(e) => setNewTagsInput(e.target.value)}
                 placeholder="e.g., Marketing, Data Sync"
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
               />
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {SUGGESTED_WORKFLOW_TAGS.slice(0, 6).map((tag) => (
@@ -1072,7 +1072,7 @@ export function WorkflowsPage() {
                         setNewTagsInput([...current, tag].join(', '));
                       }
                     }}
-                    className="px-2 py-0.5 text-[11px] font-medium rounded border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] text-slate-600 dark:text-slate-300"
+                    className="px-2 py-0.5 text-[11px] font-medium rounded border fs-border hover:border-accent text-slate-600 dark:text-slate-300"
                   >
                     + {tag}
                   </button>
@@ -1083,13 +1083,13 @@ export function WorkflowsPage() {
               <button
                 type="button"
                 onClick={() => setCreateModalOpen(false)}
-                className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-200 dark:border-slate-700"
+                className="px-4 py-2 text-sm font-medium rounded-lg border fs-border"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-sm font-medium rounded-lg bg-[#2563EB] text-white"
+                className="px-4 py-2 text-sm font-medium rounded-lg bg-accent text-white"
               >
                 Create & Open Editor
               </button>
@@ -1103,7 +1103,7 @@ export function WorkflowsPage() {
         <div role="dialog" aria-modal="true" data-testid="edit-tags-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
           <form
             onSubmit={handleSaveTags}
-            className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] p-6 shadow-xl space-y-4"
+            className="w-full max-w-md rounded-xl fs-raised p-6 shadow-xl space-y-4"
           >
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-semibold">Edit Workflow Tags</h2>
@@ -1129,7 +1129,7 @@ export function WorkflowsPage() {
                 value={editingTagsInput}
                 onChange={(e) => setEditingTagsInput(e.target.value)}
                 placeholder="e.g., Marketing, Notifications"
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
               />
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {SUGGESTED_WORKFLOW_TAGS.map((tag) => {
@@ -1149,8 +1149,8 @@ export function WorkflowsPage() {
                       }}
                       className={`px-2 py-0.5 text-[11px] font-medium rounded border transition-colors ${
                         active
-                          ? 'border-[#2563EB] bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-[#60A5FA]'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                          ? 'border-accent bg-accent-soft text-accent'
+                          : 'fs-border text-slate-600 dark:text-slate-300 hover:border-slate-300'
                       }`}
                     >
                       {active ? `✓ ${tag}` : `+ ${tag}`}
@@ -1163,7 +1163,7 @@ export function WorkflowsPage() {
               <button
                 type="button"
                 onClick={() => setEditingTagsWf(null)}
-                className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-200 dark:border-slate-700"
+                className="px-4 py-2 text-sm font-medium rounded-lg border fs-border"
               >
                 Cancel
               </button>
@@ -1171,7 +1171,7 @@ export function WorkflowsPage() {
                 type="submit"
                 data-testid="save-tags-btn"
                 disabled={savingTags}
-                className="px-4 py-2 text-sm font-medium rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white"
+                className="px-4 py-2 text-sm font-medium rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-60 text-white"
               >
                 {savingTags ? 'Saving...' : 'Save Tags'}
               </button>

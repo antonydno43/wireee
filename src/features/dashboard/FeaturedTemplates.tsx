@@ -43,7 +43,7 @@ function TemplateCard({
   return (
     <div
       data-testid={`featured-template-${template.id}`}
-      className="group rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#222E40]/60 hover:border-[#2563EB] dark:hover:border-[#60A5FA] hover:shadow-sm p-4 flex flex-col justify-between gap-3 transition-all"
+      className="group rounded-xl border fs-border bg-white dark:bg-surface-2/60 hover:border-accent dark:hover:border-accent hover:shadow-sm p-4 flex flex-col justify-between gap-3 transition-all"
     >
       <button
         type="button"
@@ -55,7 +55,7 @@ function TemplateCard({
           <span className="tabular-nums">{template.graph.nodes.length} nodes</span>
         </div>
 
-        <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[#2563EB] dark:group-hover:text-[#60A5FA] mt-1.5 transition-colors">
+        <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-accent dark:group-hover:text-accent mt-1.5 transition-colors">
           {template.name}
         </h3>
 
@@ -67,7 +67,7 @@ function TemplateCard({
           {template.tags.map((tag) => (
             <span
               key={tag}
-              className="px-1.5 py-0.5 text-[11px] font-medium rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#1B2434] text-slate-600 dark:text-slate-300"
+              className="px-1.5 py-0.5 text-[11px] font-medium rounded border fs-border bg-slate-50 dark:bg-surface-1 text-slate-600 dark:text-slate-300"
             >
               {tag}
             </span>
@@ -98,7 +98,7 @@ function TemplateCard({
             type="button"
             data-testid={`preview-template-${template.id}`}
             onClick={() => onPreview(template)}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:text-[#60A5FA] font-medium whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border fs-border text-slate-700 dark:text-slate-200 hover:border-accent hover:text-accent font-medium whitespace-nowrap"
           >
             <Eye className="w-3 h-3" />
             <span>Preview</span>
@@ -108,7 +108,7 @@ function TemplateCard({
             type="button"
             disabled={disabled}
             onClick={() => onUseDirect(template.id)}
-            className="inline-flex items-center gap-1 font-semibold text-[#2563EB] dark:text-[#60A5FA] hover:underline disabled:opacity-60 whitespace-nowrap"
+            className="inline-flex items-center gap-1 font-semibold text-accent hover:underline disabled:opacity-60 whitespace-nowrap"
           >
             {isCreating ? (
               <>
@@ -158,11 +158,11 @@ export function FeaturedTemplates({
   return (
     <section
       aria-label="Featured Templates"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-5"
+      className="rounded-xl fs-panel p-5"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
         <div className="flex items-center gap-2">
-          <Workflow className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA] shrink-0" />
+          <Workflow className="w-4 h-4 text-accent shrink-0" />
           <div>
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
               Featured Templates
@@ -176,7 +176,7 @@ export function FeaturedTemplates({
         <button
           type="button"
           onClick={onBrowseAll}
-          className="text-xs font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline whitespace-nowrap self-start sm:self-auto"
+          className="text-xs font-medium text-accent hover:underline whitespace-nowrap self-start sm:self-auto"
         >
           Browse all {WORKFLOW_TEMPLATES.length} templates
         </button>
@@ -204,8 +204,8 @@ export function FeaturedTemplates({
               onClick={() => setSelectedTag(tag)}
               className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
                 active
-                  ? 'border-[#2563EB] bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-[#60A5FA]'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]/60 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                  ? 'border-accent bg-accent-soft text-accent'
+                  : 'fs-border bg-white dark:bg-surface-2/60 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
               }`}
             >
               {tag}

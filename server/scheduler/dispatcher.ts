@@ -2,6 +2,21 @@ import { CronExpressionParser } from 'cron-parser';
 import type { DatabaseSync } from 'node:sqlite';
 import { newId, nowIso } from '../db/store';
 
+/**
+ * Upper bound of schedules claimed in a single dispatch pass.
+ *
+ * cron-job.org pings this endpoint every minute and aborts the request after
+ * ~30 seconds. Each pass therefore claims at most MAX_CLAIMS_PER_PASS due
+ * schedules (oldest first) and returns quickly; any remaining due schedules
+ * are picked up by the next ping. The `schedule_dispatch_claims` UNIQUE
+ * execution_key makes the split passes idempotent — no slot can ever fire
+ * twice, so throughput simply converges to MAX_CLAIMS_PER_PASS per minute.
+ */
+export const MAX_CLAIMS_PER_PASS = 25;
+
+/** Same contract for resumed `wait_delay` executions per pass. */
+export const MAX_RESUMES_PER_PASS = 25;
+
 export function validateCronAndComputeNext(
   cronExpression: string,
   timezone: string,
@@ -43,9 +58,11 @@ export function claimDueSchedules(db: DatabaseSync, referenceNow = new Date()): 
        WHERE s.enabled = 1
          AND w.status = 'active'
          AND s.next_run_at IS NOT NULL
-         AND s.next_run_at <= ?`
+         AND s.next_run_at <= ?
+       ORDER BY s.next_run_at ASC
+       LIMIT ?`
     )
-    .all(nowIsoStr) as Array<{
+    .all(nowIsoStr, MAX_CLAIMS_PER_PASS) as Array<{
     id: string;
     workspace_id: string;
     workflow_id: string;

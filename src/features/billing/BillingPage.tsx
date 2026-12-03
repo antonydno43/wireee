@@ -174,7 +174,7 @@ export function BillingPage() {
 
           {/* Current Subscription & Usage */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-5 flex flex-col justify-between">
+            <div className="rounded-xl fs-panel p-5 flex flex-col justify-between">
               <div>
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Current Workspace Plan</p>
                 <div className="mt-1 flex items-baseline gap-2">
@@ -201,7 +201,7 @@ export function BillingPage() {
               )}
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-5">
+            <div className="rounded-xl fs-panel p-5">
               <div className="flex items-center justify-between text-xs font-medium mb-2">
                 <span className="text-slate-500 dark:text-slate-400">Monthly Executions</span>
                 <span className="tabular-nums font-semibold">
@@ -210,7 +210,7 @@ export function BillingPage() {
               </div>
               <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                 <div
-                  className={`h-full rounded-full ${execPct > 85 ? 'bg-rose-500' : 'bg-[#2563EB]'}`}
+                  className={`h-full rounded-full ${execPct > 85 ? 'bg-rose-500' : 'bg-accent'}`}
                   style={{ width: `${execPct}%` }}
                 />
               </div>
@@ -219,7 +219,7 @@ export function BillingPage() {
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-5">
+            <div className="rounded-xl fs-panel p-5">
               <div className="flex items-center justify-between text-xs font-medium mb-2">
                 <span className="text-slate-500 dark:text-slate-400">Workflows Capacity</span>
                 <span className="tabular-nums font-semibold">
@@ -243,10 +243,10 @@ export function BillingPage() {
               return (
                 <div
                   key={plan.id}
-                  className={`rounded-xl border p-6 flex flex-col justify-between bg-white/90 dark:bg-[#1B2434] ${
+                  className={`rounded-xl border p-6 flex flex-col justify-between bg-white/90 dark:bg-surface-1 ${
                     isCurrent
-                      ? 'border-[#2563EB] ring-1 ring-[#2563EB]/25'
-                      : 'border-slate-200 dark:border-slate-800'
+                      ? 'border-accent ring-1 ring-accent/25'
+                      : 'fs-border'
                   }`}
                 >
                   <div>
@@ -255,7 +255,7 @@ export function BillingPage() {
                         {plan.name}
                       </h2>
                       {isCurrent && (
-                        <span className="text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA]">
+                        <span className="text-xs font-semibold text-accent">
                           Active Plan
                         </span>
                       )}
@@ -285,14 +285,14 @@ export function BillingPage() {
 
                   <div className="mt-6">
                     {isCurrent ? (
-                      <div className="w-full py-2.5 px-4 rounded-lg border border-slate-200 dark:border-slate-700 text-center text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <div className="w-full py-2.5 px-4 rounded-lg border fs-border text-center text-xs font-semibold text-slate-600 dark:text-slate-300">
                         Current Plan
                       </div>
                     ) : plan.id === 'free' ? (
                       <button
                         type="button"
                         onClick={() => setCancelModalOpen(true)}
-                        className="w-full py-2.5 px-4 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-slate-400 text-xs font-semibold"
+                        className="w-full py-2.5 px-4 rounded-lg border fs-border hover:border-slate-400 text-xs font-semibold"
                       >
                         Switch to Free
                       </button>
@@ -301,7 +301,7 @@ export function BillingPage() {
                         type="button"
                         disabled={!data.razorpayConfigured || processingPlan === plan.id}
                         onClick={() => handleSubscribe(plan.id as 'starter' | 'pro')}
-                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap"
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap"
                       >
                         <CreditCard className="w-3.5 h-3.5" />
                         <span>
@@ -319,8 +319,8 @@ export function BillingPage() {
             })}
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-4 flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
-            <ShieldCheck className="w-4 h-4 text-[#2563EB] shrink-0" />
+          <div className="rounded-xl fs-panel p-4 flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
+            <ShieldCheck className="w-4 h-4 text-accent shrink-0" />
             <span>
               Razorpay webhook signatures (<code className="font-mono">x-razorpay-signature</code>) are verified server-side with constant-time HMAC-SHA256 comparison.
             </span>

@@ -714,22 +714,22 @@ function EditorInner({ workflowId }: { workflowId: string }) {
 
   if (loading) {
     return (
-      <div className="h-screen flex items-center justify-center bg-[#F5F7FB] dark:bg-[#111827] text-sm text-slate-500">
+      <div className="h-screen flex items-center justify-center fs-canvas text-sm text-slate-500">
         Loading visual workflow editor...
       </div>
     );
   }
 
   return (
-    <div className="h-screen flex flex-col bg-[#F5F7FB] dark:bg-[#111827] text-[#202A3B] dark:text-[#F3F4F6] overflow-hidden">
+    <div className="h-screen flex flex-col fs-canvas text-ink overflow-hidden">
       {/* Top Editor Header */}
-      <header className="h-14 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#1B2434]/95 px-3 sm:px-4 flex items-center justify-between gap-3 overflow-x-auto">
+      <header className="h-14 shrink-0 border-b fs-border bg-white/95 dark:bg-surface-1/95 px-3 sm:px-4 flex items-center justify-between gap-3 overflow-x-auto">
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => navigate('/workflows')}
             aria-label="Back to workflows"
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+            className="p-2 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -739,7 +739,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             aria-label="Workflow name"
             value={workflowName}
             onChange={(e) => setWorkflowName(e.target.value)}
-            className="font-display text-sm sm:text-base font-semibold bg-transparent border-b border-transparent focus:border-[#2563EB] focus:outline-none px-1 py-0.5 w-32 sm:w-48 md:w-60 truncate"
+            className="font-display text-sm sm:text-base font-semibold bg-transparent border-b border-transparent focus:border-accent focus:outline-none px-1 py-0.5 w-32 sm:w-48 md:w-60 truncate"
           />
 
           <span className="hidden md:inline-block text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
@@ -767,7 +767,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             }
             aria-label="Toggle node catalog panel"
             title="Node Catalog"
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-2 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <PanelLeft className="w-4 h-4" />
           </button>
@@ -777,7 +777,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             disabled={past.length === 0}
             aria-label="Undo"
             title="Undo (Ctrl+Z)"
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-2 rounded-lg border fs-border disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <Undo2 className="w-4 h-4" />
           </button>
@@ -787,7 +787,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             disabled={future.length === 0}
             aria-label="Redo"
             title="Redo (Ctrl+Y)"
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-2 rounded-lg border fs-border disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <Redo2 className="w-4 h-4" />
           </button>
@@ -795,7 +795,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             type="button"
             onClick={() => zoomIn()}
             aria-label="Zoom in"
-            className="hidden sm:inline-flex p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="hidden sm:inline-flex p-2 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <ZoomIn className="w-4 h-4" />
           </button>
@@ -803,7 +803,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             type="button"
             onClick={() => zoomOut()}
             aria-label="Zoom out"
-            className="hidden sm:inline-flex p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="hidden sm:inline-flex p-2 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <ZoomOut className="w-4 h-4" />
           </button>
@@ -811,7 +811,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             type="button"
             onClick={() => fitView()}
             aria-label="Fit canvas to screen"
-            className="hidden sm:inline-flex p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="hidden sm:inline-flex p-2 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <Maximize2 className="w-4 h-4" />
           </button>
@@ -819,7 +819,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
           <button
             type="button"
             onClick={() => persistWorkflow(false)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
           >
             <Save className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Save</span>
@@ -828,7 +828,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
           <button
             type="button"
             onClick={handleValidate}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
           >
             <ShieldCheck className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Validate</span>
@@ -839,7 +839,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             data-tour="editor-test-btn"
             onClick={handleRunTest}
             disabled={runningTest}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-60 text-white whitespace-nowrap"
           >
             <Play className="w-3.5 h-3.5" />
             <span>{runningTest ? 'Running...' : 'Test Workflow'}</span>
@@ -851,7 +851,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap ${
               workflowStatus === 'active'
                 ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                : 'border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                : 'border fs-border hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
             <Power className="w-3.5 h-3.5" />
@@ -874,8 +874,8 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             title="30-Day Analytics"
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 ${
               bottomOpen && bottomTab === 'analytics'
-                ? 'border-[#2563EB] bg-blue-50/70 dark:bg-blue-950/50 text-[#2563EB] dark:text-[#60A5FA]'
-                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                ? 'border-accent bg-accent-soft dark:bg-accent-soft text-accent'
+                : 'fs-border hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
             <BarChart3 className="w-3.5 h-3.5" />
@@ -903,8 +903,8 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             title="Version History"
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 ${
               showVersionHistory
-                ? 'border-[#2563EB] bg-blue-50/70 dark:bg-blue-950/50 text-[#2563EB] dark:text-[#60A5FA]'
-                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                ? 'border-accent bg-accent-soft dark:bg-accent-soft text-accent'
+                : 'fs-border hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
             <History className="w-3.5 h-3.5" />
@@ -915,7 +915,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             onClick={handleExport}
             aria-label="Export workflow JSON"
             title="Export JSON"
-            className="hidden md:inline-flex p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+            className="hidden md:inline-flex p-2 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
           >
             <Download className="w-4 h-4" />
           </button>
@@ -924,7 +924,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             onClick={() => setSettingsModalOpen(true)}
             aria-label="Workflow settings"
             title="Workflow settings"
-            className="hidden md:inline-flex p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+            className="hidden md:inline-flex p-2 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
           >
             <Settings className="w-4 h-4" />
           </button>
@@ -935,7 +935,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             aria-pressed={theme === 'dark'}
             title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+            className="p-2 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -944,7 +944,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             onClick={() => startTour(4)}
             aria-label="Start workflow editor guided tour"
             title="Getting Started Tour"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:text-[#60A5FA] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border fs-border hover:border-accent hover:text-accent whitespace-nowrap shrink-0"
           >
             <Compass className="w-3.5 h-3.5" />
             <span className="hidden 2xl:inline">Tour</span>
@@ -970,8 +970,8 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             title="Variable Inspector"
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 ${
               showVariableInspector
-                ? 'border-[#2563EB] bg-blue-50/70 dark:bg-blue-950/50 text-[#2563EB] dark:text-[#60A5FA]'
-                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                ? 'border-accent bg-accent-soft dark:bg-accent-soft text-accent'
+                : 'fs-border hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
             <Braces className="w-3.5 h-3.5" />
@@ -993,7 +993,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             }}
             aria-label="Toggle configuration panel"
             title="Configuration Panel"
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-2 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <PanelRight className="w-4 h-4" />
           </button>
@@ -1006,9 +1006,9 @@ function EditorInner({ workflowId }: { workflowId: string }) {
         {showLeftPanel && (
           <aside
             data-tour="editor-catalog"
-            className="w-64 max-w-[85vw] shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1B2434] shadow-xl lg:shadow-none flex flex-col z-30 lg:z-20 absolute lg:relative inset-y-0 left-0"
+            className="w-64 max-w-[85vw] shrink-0 border-r fs-border bg-white dark:bg-surface-1 shadow-xl lg:shadow-none flex flex-col z-30 lg:z-20 absolute lg:relative inset-y-0 left-0"
           >
-            <div className="p-3 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
+            <div className="p-3 border-b fs-border flex items-center gap-2">
               <div className="relative flex-1">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
                 <input
@@ -1017,7 +1017,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
                   onChange={(e) => setNodeSearch(e.target.value)}
                   placeholder="Search 43 nodes..."
                   aria-label="Search node catalog"
-                  className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg fs-inset"
                 />
               </div>
               <button
@@ -1050,7 +1050,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
                             e.dataTransfer.effectAllowed = 'move';
                           }}
                           onClick={() => insertNodeAt(def.type)}
-                          className="w-full text-left p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-[#222E40]/60 hover:border-[#2563EB] transition-colors cursor-grab active:cursor-grabbing"
+                          className="w-full text-left p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-surface-2/60 hover:border-accent transition-colors cursor-grab active:cursor-grabbing"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
@@ -1117,7 +1117,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
           </div>
 
           {/* Bottom Execution, Logs & Analytics Drawer */}
-          <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1B2434] shrink-0">
+          <div className="border-t fs-border bg-white dark:bg-surface-1 shrink-0">
             <div className="h-9 px-3 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-1 overflow-x-auto">
                 {(['execution', 'logs', 'analytics', 'input', 'output', 'errors'] as const).map((tab) => (
@@ -1131,7 +1131,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
                     }}
                     className={`px-2.5 py-1 text-xs font-medium rounded capitalize whitespace-nowrap ${
                       bottomOpen && bottomTab === tab
-                        ? 'bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-[#60A5FA]'
+                        ? 'bg-accent-soft text-accent'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
@@ -1185,7 +1185,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
                           <button
                             type="button"
                             onClick={() => navigate(`/executions/${lastExecution.id}`)}
-                            className="text-[#2563EB] hover:underline font-medium"
+                            className="text-accent hover:underline font-medium"
                           >
                             Open Full Execution Inspector →
                           </button>
@@ -1200,7 +1200,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
                                 selectNode(st.node_id);
                                 setShowRightPanel(true);
                               }}
-                              className="text-left p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB]"
+                              className="text-left p-2.5 rounded-lg border fs-border hover:border-accent"
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <span className="font-semibold truncate">{st.node_label}</span>
@@ -1312,7 +1312,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
         {showVariableInspector && (
           <aside
             aria-label="Variable Inspector"
-            className="w-80 xl:w-72 2xl:w-80 max-w-[92vw] shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1B2434] shadow-xl xl:shadow-none flex flex-col z-30 xl:z-20 absolute xl:relative inset-y-0 right-0"
+            className="w-80 xl:w-72 2xl:w-80 max-w-[92vw] shrink-0 border-l fs-border bg-white dark:bg-surface-1 shadow-xl xl:shadow-none flex flex-col z-30 xl:z-20 absolute xl:relative inset-y-0 right-0"
           >
             <VariableInspectorPanel
               nodes={nodes}
@@ -1337,7 +1337,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
         {showRightPanel && (
           <aside
             data-tour="editor-inspector"
-            className="w-80 max-w-[92vw] shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1B2434] shadow-xl lg:shadow-none flex flex-col z-30 lg:z-20 absolute lg:relative inset-y-0 right-0"
+            className="w-80 max-w-[92vw] shrink-0 border-l fs-border bg-white dark:bg-surface-1 shadow-xl lg:shadow-none flex flex-col z-30 lg:z-20 absolute lg:relative inset-y-0 right-0"
           >
             {selectedNode ? (
               <NodeConfigDrawer
@@ -1374,7 +1374,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
         {showVersionHistory && (
           <aside
             aria-label="Version History"
-            className="w-80 xl:w-84 max-w-[92vw] shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1B2434] shadow-xl xl:shadow-none flex flex-col z-30 xl:z-20 absolute xl:relative inset-y-0 right-0"
+            className="w-80 xl:w-84 max-w-[92vw] shrink-0 border-l fs-border bg-white dark:bg-surface-1 shadow-xl xl:shadow-none flex flex-col z-30 xl:z-20 absolute xl:relative inset-y-0 right-0"
           >
             <VersionHistoryPanel
               versions={versions}
@@ -1394,7 +1394,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
       {/* Workflow Settings Modal */}
       {settingsModalOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] p-6 shadow-xl space-y-4">
+          <div className="w-full max-w-md rounded-xl fs-raised p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-semibold">Workflow Settings</h2>
               <button type="button" onClick={() => setSettingsModalOpen(false)} aria-label="Close">
@@ -1424,7 +1424,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
                   setSettingsModalOpen(false);
                   persistWorkflow(false);
                 }}
-                className="px-4 py-2 text-sm font-medium rounded-lg bg-[#2563EB] text-white"
+                className="px-4 py-2 text-sm font-medium rounded-lg bg-accent text-white"
               >
                 Save Settings
               </button>

@@ -285,7 +285,7 @@ export function GuidedTourOverlay() {
             width: spotlight.width,
             height: spotlight.height,
           }}
-          className="fixed rounded-[10px] ring-2 ring-[#2563EB] dark:ring-[#60A5FA] shadow-[0_0_0_4px_rgba(37,99,235,0.18)] pointer-events-none transition-all duration-150"
+          className="fixed rounded-[10px] ring-2 ring-accent dark:ring-accent shadow-[0_0_0_4px_var(--accent-ring)] pointer-events-none transition-all duration-150"
         />
       )}
 
@@ -301,11 +301,11 @@ export function GuidedTourOverlay() {
           top: popoverPosition.top,
           width: popoverWidth,
         }}
-        className="fixed pointer-events-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] text-[#202A3B] dark:text-[#F3F4F6] shadow-2xl p-5 transition-all duration-150"
+        className="fixed pointer-events-auto rounded-xl fs-raised text-ink shadow-2xl p-5 transition-all duration-150"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs font-medium text-[#2563EB] dark:text-[#60A5FA]">
+            <div className="flex items-center gap-2 text-xs font-medium text-accent">
               <Compass className="w-3.5 h-3.5 shrink-0" />
               <span>Getting Started</span>
               <span aria-hidden="true">·</span>
@@ -350,9 +350,9 @@ export function GuidedTourOverlay() {
                   aria-current={active ? 'step' : undefined}
                   className={`h-1.5 rounded-full transition-all ${
                     active
-                      ? 'w-5 bg-[#2563EB] dark:bg-[#60A5FA]'
+                      ? 'w-5 bg-accent'
                       : idx < clampedIndex
-                        ? 'w-2 bg-blue-300 dark:bg-blue-700'
+                        ? 'w-2 bg-accent dark:bg-accent-deep'
                         : 'w-2 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300'
                   }`}
                 />
@@ -380,7 +380,7 @@ export function GuidedTourOverlay() {
                 type="button"
                 onClick={handlePrev}
                 disabled={transitioning}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border fs-border text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Back</span>
@@ -390,7 +390,7 @@ export function GuidedTourOverlay() {
               type="button"
               onClick={handleNext}
               disabled={transitioning}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white disabled:opacity-60 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-accent hover:bg-accent-deep text-white disabled:opacity-60 whitespace-nowrap"
             >
               {isLast ? (
                 <>

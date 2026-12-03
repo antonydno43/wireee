@@ -256,7 +256,7 @@ export function NodeConfigDrawer({
   return (
     <div className="flex flex-col h-full">
       {/* Node Header */}
-      <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+      <div className="p-4 border-b fs-border flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{def.name}</p>
           <input
@@ -264,7 +264,7 @@ export function NodeConfigDrawer({
             aria-label="Node display label"
             value={label}
             onChange={(e) => handleLabelChange(e.target.value)}
-            className="mt-0.5 w-full text-sm font-semibold bg-transparent border-b border-transparent focus:border-[#2563EB] focus:outline-none text-slate-900 dark:text-slate-100"
+            className="mt-0.5 w-full text-sm font-semibold bg-transparent border-b border-transparent focus:border-accent focus:outline-none text-slate-900 dark:text-slate-100"
           />
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -273,7 +273,7 @@ export function NodeConfigDrawer({
             onClick={() => onDuplicate(node.id)}
             aria-label="Duplicate selected node"
             title="Duplicate node"
-            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-1.5 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <Copy className="w-3.5 h-3.5" />
           </button>
@@ -282,7 +282,7 @@ export function NodeConfigDrawer({
             onClick={() => onDelete(node.id)}
             aria-label="Delete selected node"
             title="Delete node"
-            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:text-rose-600"
+            className="p-1.5 rounded-lg border fs-border hover:text-rose-600"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -310,10 +310,10 @@ export function NodeConfigDrawer({
         {node.data.nodeType === 'webhook_trigger' && (
           <div
             data-testid="webhook-endpoint-card"
-            className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 p-3 space-y-2.5"
+            className="rounded-lg border border-accent-soft-border dark:border-accent-soft-border bg-accent-soft dark:bg-accent-soft p-3 space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-blue-800 dark:text-blue-300">
+              <p className="text-xs font-semibold text-accent-ink dark:text-accent-ink">
                 HTTP POST Webhook URL
               </p>
               <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
@@ -326,7 +326,7 @@ export function NodeConfigDrawer({
                 <div className="flex items-center gap-1.5">
                   <code
                     data-testid="webhook-public-url"
-                    className="flex-1 text-[11px] font-mono bg-white dark:bg-[#111827] px-2 py-1.5 rounded border border-blue-200 dark:border-blue-900 truncate"
+                    className="flex-1 text-[11px] font-mono bg-white dark:bg-surface-0 px-2 py-1.5 rounded border border-accent-soft-border dark:border-accent-soft-border truncate"
                   >
                     {`${window.location.origin}${webhookPath}`}
                   </code>
@@ -336,7 +336,7 @@ export function NodeConfigDrawer({
                       navigator.clipboard?.writeText(`${window.location.origin}${webhookPath}`);
                       addToast({ type: 'success', title: 'Webhook URL copied' });
                     }}
-                    className="px-2.5 py-1.5 text-xs font-medium rounded bg-[#2563EB] text-white shrink-0"
+                    className="px-2.5 py-1.5 text-xs font-medium rounded bg-accent text-white shrink-0"
                   >
                     Copy
                   </button>
@@ -347,7 +347,7 @@ export function NodeConfigDrawer({
                     type="button"
                     onClick={handleSendTestWebhookPost}
                     disabled={sendingWebhookTest}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-md bg-white dark:bg-[#111827] border border-blue-200 dark:border-blue-800 text-[#2563EB] dark:text-[#60A5FA] hover:border-[#2563EB]"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-md bg-white dark:bg-surface-0 border border-accent-soft-border dark:border-accent-soft-border text-accent hover:border-accent"
                   >
                     <Play className="w-3 h-3" />
                     <span>{sendingWebhookTest ? 'Sending...' : 'Send Test HTTP POST'}</span>
@@ -371,7 +371,7 @@ export function NodeConfigDrawer({
                       navigator.clipboard?.writeText(curlCmd);
                       addToast({ type: 'success', title: 'cURL command copied' });
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-200 hover:border-[#2563EB]"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-md border fs-border bg-white dark:bg-surface-0 text-slate-700 dark:text-slate-200 hover:border-accent"
                   >
                     <Copy className="w-3 h-3" />
                     <span>Copy cURL</span>
@@ -392,8 +392,8 @@ export function NodeConfigDrawer({
                 )}
 
                 {recentDeliveries.length > 0 && (
-                  <div className="pt-2 border-t border-blue-200/70 dark:border-blue-900/70 space-y-1">
-                    <p className="text-[11px] font-medium text-blue-900 dark:text-blue-200">
+                  <div className="pt-2 border-t border-accent-soft-border dark:border-accent-soft-border space-y-1">
+                    <p className="text-[11px] font-medium text-accent-ink dark:text-accent-ink">
                       Recent Deliveries
                     </p>
                     {recentDeliveries.slice(0, 3).map((d) => (
@@ -450,7 +450,7 @@ export function NodeConfigDrawer({
                     onClick={() =>
                       setActiveMapperField(activeMapperField === field.key ? null : field.key)
                     }
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
                   >
                     <Database className="w-3 h-3" />
                     <span>Map field</span>
@@ -481,7 +481,7 @@ export function NodeConfigDrawer({
                       updateField(field.key, nextVal);
                     }
                   }}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2 text-xs rounded-lg fs-inset"
                 >
                   {field.options?.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -525,7 +525,7 @@ export function NodeConfigDrawer({
                   id={`cfg-${node.id}-${field.key}`}
                   value={String(val)}
                   onChange={(e) => updateField(field.key, e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2 text-xs rounded-lg fs-inset"
                 >
                   <option value="">— Select connection —</option>
                   {connections
@@ -558,7 +558,7 @@ export function NodeConfigDrawer({
                     }
                   }}
                   placeholder={field.placeholder}
-                  className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2 text-xs font-mono rounded-lg fs-inset"
                 />
               )}
 
@@ -586,7 +586,7 @@ export function NodeConfigDrawer({
                     )
                   }
                   placeholder={field.placeholder}
-                  className={`w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] ${
+                  className={`w-full px-3 py-2 text-xs rounded-lg fs-inset ${
                     field.type === 'expression' ? 'font-mono' : ''
                   }`}
                 />
@@ -598,7 +598,7 @@ export function NodeConfigDrawer({
 
               {/* Live Expression Preview */}
               {resolvedPreview && (
-                <div className="rounded-md bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 text-[11px]">
+                <div className="rounded-md bg-slate-50 dark:bg-surface-0 border fs-border px-2.5 py-1.5 text-[11px]">
                   <span className="text-slate-500">Preview: </span>
                   {resolvedPreview.errors.length > 0 ? (
                     <span className="text-rose-600">{resolvedPreview.errors[0]}</span>
@@ -614,8 +614,8 @@ export function NodeConfigDrawer({
 
               {/* Interactive Upstream Field Picker */}
               {activeMapperField === field.key && (
-                <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 p-2.5 space-y-1.5">
-                  <p className="text-[11px] font-semibold text-blue-800 dark:text-blue-300 flex items-center gap-1">
+                <div className="rounded-lg border border-accent-soft-border dark:border-accent-soft-border bg-accent-soft dark:bg-accent-soft p-2.5 space-y-1.5">
+                  <p className="text-[11px] font-semibold text-accent-ink dark:text-accent-ink flex items-center gap-1">
                     <Sparkles className="w-3 h-3" />
                     Click a field to insert reference
                   </p>
@@ -630,9 +630,9 @@ export function NodeConfigDrawer({
                           key={f.path}
                           type="button"
                           onClick={() => handleInsertExpression(field.key, f.path)}
-                          className="w-full flex items-center justify-between gap-2 text-left px-2 py-1 rounded hover:bg-white dark:hover:bg-[#1B2434] text-[11px]"
+                          className="w-full flex items-center justify-between gap-2 text-left px-2 py-1 rounded hover:bg-white dark:hover:bg-surface-1 text-[11px]"
                         >
-                          <code className="font-mono text-[#2563EB] dark:text-[#60A5FA] truncate">
+                          <code className="font-mono text-accent truncate">
                             {f.path}
                           </code>
                           <span className="text-slate-400 shrink-0 truncate max-w-[90px]">
@@ -649,12 +649,12 @@ export function NodeConfigDrawer({
         })}
 
         {/* Test Node Button */}
-        <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
+        <div className="pt-2 border-t fs-border space-y-3">
           <button
             type="button"
             onClick={handleTestNode}
             disabled={testingNode}
-            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] hover:text-[#2563EB] text-xs font-semibold transition-colors"
+            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg border fs-border hover:border-accent hover:text-accent text-xs font-semibold transition-colors"
           >
             <Play className="w-3.5 h-3.5" />
             <span>

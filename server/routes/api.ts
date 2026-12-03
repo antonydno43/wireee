@@ -56,7 +56,7 @@ import {
 } from '../engine/executor';
 import { simulateTemplateDryRun } from '../engine/templateDryRun';
 import { testConnectionCredentials } from '../connectors/adapters';
-import { claimDueSchedules, validateCronAndComputeNext } from '../scheduler/dispatcher';
+import { claimDueSchedules, validateCronAndComputeNext, MAX_RESUMES_PER_PASS } from '../scheduler/dispatcher';
 import {
   createRazorpaySubscription,
   isRazorpayConfigured,
@@ -3056,12 +3056,15 @@ export function registerApiRoutes(app: Express, db: DatabaseSync): void {
       dispatchedIds.push(exec.id);
     }
 
-    // Also resume due waiting executions (wait_delay durable suspension)
+    // Also resume due waiting executions (wait_delay durable suspension).
+    // Capped at MAX_RESUMES_PER_PASS so an external cronjob.org ping always
+    // returns well within its ~30s request timeout; the remainder are picked
+    // up by the next ping.
     const waitingDue = db
       .prepare(
-        "SELECT id, workspace_id FROM executions WHERE status = 'waiting' AND resume_at IS NOT NULL AND resume_at <= ?"
+        "SELECT id, workspace_id FROM executions WHERE status = 'waiting' AND resume_at IS NOT NULL AND resume_at <= ? ORDER BY resume_at ASC LIMIT ?"
       )
-      .all(nowIso()) as Array<{ id: string; workspace_id: string }>;
+      .all(nowIso(), MAX_RESUMES_PER_PASS) as Array<{ id: string; workspace_id: string }>;
 
     const resumedIds: string[] = [];
     for (const w of waitingDue) {

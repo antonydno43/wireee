@@ -28,7 +28,7 @@ export function ConfirmDialog({
       aria-labelledby="confirm-dialog-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4"
     >
-      <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] p-6 shadow-xl">
+      <div className="w-full max-w-md rounded-xl fs-raised p-6 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             {destructive && (
@@ -58,7 +58,7 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onCancel}
-            className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            className="px-4 py-2 text-sm font-medium rounded-lg border fs-border text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
           >
             Cancel
           </button>
@@ -68,7 +68,7 @@ export function ConfirmDialog({
             className={`px-4 py-2 text-sm font-medium rounded-lg text-white whitespace-nowrap ${
               destructive
                 ? 'bg-rose-600 hover:bg-rose-700'
-                : 'bg-[#2563EB] hover:bg-blue-700'
+                : 'bg-accent hover:bg-accent-deep'
             }`}
           >
             {confirmLabel}

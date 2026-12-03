@@ -221,7 +221,7 @@ export function SchedulesPage() {
             type="button"
             disabled={dispatching}
             onClick={handleDispatchNow}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] hover:border-[#2563EB] text-xs font-medium whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg fs-raised hover:border-accent text-xs font-medium whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${dispatching ? 'animate-spin' : ''}`} />
             <span>{dispatching ? 'Dispatching...' : 'Dispatch Due Now'}</span>
@@ -230,7 +230,7 @@ export function SchedulesPage() {
             type="button"
             onClick={openCreateModal}
             disabled={workflows.length === 0}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-medium whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-50 text-white text-sm font-medium whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             <span>New Schedule</span>
@@ -240,11 +240,11 @@ export function SchedulesPage() {
     >
       <div className="space-y-6">
         {/* cronjob.org Integration Card */}
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-5">
+        <section className="rounded-xl fs-panel p-5">
           <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
             <div className="space-y-1.5 max-w-2xl">
               <div className="flex items-center gap-2">
-                <Server className="w-4 h-4 text-[#2563EB]" />
+                <Server className="w-4 h-4 text-accent" />
                 <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                   cronjob.org Centralized Schedule Trigger
                 </h2>
@@ -273,15 +273,15 @@ export function SchedulesPage() {
           </div>
 
           <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50/80 dark:bg-[#222E40] p-3">
+            <div className="rounded-lg fs-inset p-3">
               <div className="flex items-center justify-between gap-2 mb-1">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  1. cronjob.org Target URL (POST)
+                  1. cronjob.org Target URL
                 </span>
                 <button
                   type="button"
                   onClick={() => copyText(fullDispatchUrl, 'Dispatch URL')}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
                 >
                   <Copy className="w-3 h-3" />
                   <span>Copy URL</span>
@@ -290,9 +290,12 @@ export function SchedulesPage() {
               <code className="block font-mono text-xs text-slate-800 dark:text-slate-200 break-all">
                 {fullDispatchUrl}
               </code>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Request method GET or POST — both trigger a dispatch pass.
+              </p>
             </div>
 
-            <div className="rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50/80 dark:bg-[#222E40] p-3">
+            <div className="rounded-lg fs-inset p-3">
               <div className="flex items-center justify-between gap-2 mb-1">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   2. Required HTTP Header
@@ -300,7 +303,7 @@ export function SchedulesPage() {
                 <button
                   type="button"
                   onClick={() => copyText('Authorization: Bearer YOUR_CRON_SECRET', 'Header template')}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
                 >
                   <Copy className="w-3 h-3" />
                   <span>Copy Header</span>
@@ -310,15 +313,17 @@ export function SchedulesPage() {
                 Authorization: Bearer &lt;CRON_SECRET&gt;
               </code>
               <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                Set Execution Schedule to every 1 minute (<code className="font-mono">* * * * *</code>) in cronjob.org.
+                Set Execution Schedule to every 1 minute (<code className="font-mono">* * * * *</code>) in
+                cronjob.org. Header auth is preferred; the URL fallback{' '}
+                <code className="font-mono">?secret=&lt;CRON_SECRET&gt;</code> also works.
               </p>
             </div>
           </div>
         </section>
 
         {/* Schedules Table */}
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] overflow-x-auto">
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <section className="rounded-xl fs-panel overflow-x-auto">
+          <div className="px-5 py-4 border-b fs-border flex items-center justify-between">
             <h2 className="font-display text-base font-semibold">Workflow Schedules</h2>
             <span className="text-xs text-slate-500 tabular-nums">
               {schedules.length} schedule{schedules.length === 1 ? '' : 's'}
@@ -340,7 +345,7 @@ export function SchedulesPage() {
           ) : (
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500">
+                <tr className="border-b fs-border text-xs font-medium text-slate-500">
                   <th className="py-3 px-4">Workflow</th>
                   <th className="py-3 px-4">Cron Expression</th>
                   <th className="py-3 px-4">Timezone</th>
@@ -357,14 +362,14 @@ export function SchedulesPage() {
                       <button
                         type="button"
                         onClick={() => navigate(`/workflows/${s.workflow_id}/editor`)}
-                        className="font-medium text-slate-900 dark:text-slate-100 hover:text-[#2563EB] text-left"
+                        className="font-medium text-slate-900 dark:text-slate-100 hover:text-accent text-left"
                       >
                         {s.workflow_name || s.workflow_id}
                       </button>
                       <p className="text-[11px] text-slate-500">
                         Workflow status: {s.workflow_status || 'draft'}
                         {s.origin !== 'manual' && (
-                          <> · <span className="text-[#2563EB] dark:text-[#60A5FA]">managed by Schedule Trigger node</span></>
+                          <> · <span className="text-accent">managed by Schedule Trigger node</span></>
                         )}
                       </p>
                     </td>
@@ -401,7 +406,7 @@ export function SchedulesPage() {
                             type="button"
                             onClick={() => toggleSchedule(s)}
                             aria-label={s.enabled ? 'Pause schedule' : 'Enable schedule'}
-                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] text-slate-600 dark:text-slate-300"
+                            className="p-1.5 rounded-lg border fs-border hover:border-accent text-slate-600 dark:text-slate-300"
                           >
                             {s.enabled ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                           </button>
@@ -409,7 +414,7 @@ export function SchedulesPage() {
                             type="button"
                             onClick={() => openEditModal(s)}
                             aria-label="Edit schedule"
-                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] text-slate-600 dark:text-slate-300"
+                            className="p-1.5 rounded-lg border fs-border hover:border-accent text-slate-600 dark:text-slate-300"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -417,7 +422,7 @@ export function SchedulesPage() {
                             type="button"
                             onClick={() => setDeleteTarget(s)}
                             aria-label="Delete schedule"
-                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:text-rose-600 text-slate-600 dark:text-slate-300"
+                            className="p-1.5 rounded-lg border fs-border hover:text-rose-600 text-slate-600 dark:text-slate-300"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -441,7 +446,7 @@ export function SchedulesPage() {
         >
           <form
             onSubmit={handleSave}
-            className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] p-6 shadow-xl space-y-4"
+            className="w-full max-w-md rounded-xl fs-raised p-6 shadow-xl space-y-4"
           >
             <h2 className="font-display text-lg font-semibold">
               {editing ? 'Edit Schedule' : 'Create Workflow Schedule'}
@@ -457,7 +462,7 @@ export function SchedulesPage() {
                   value={workflowId}
                   onChange={(e) => setWorkflowId(e.target.value)}
                   required
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
                 >
                   {workflows.map((w) => (
                     <option key={w.id} value={w.id}>
@@ -478,7 +483,7 @@ export function SchedulesPage() {
                 value={cronExpr}
                 onChange={(e) => setCronExpr(e.target.value)}
                 placeholder="0 * * * *"
-                className="w-full px-3 py-2 font-mono text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                className="w-full px-3 py-2 font-mono text-sm rounded-lg fs-inset"
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {CRON_PRESETS.map((p) => (
@@ -486,7 +491,7 @@ export function SchedulesPage() {
                     key={p.cron}
                     type="button"
                     onClick={() => setCronExpr(p.cron)}
-                    className="px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] text-slate-600 dark:text-slate-300"
+                    className="px-2 py-1 text-[11px] rounded border fs-border hover:border-accent text-slate-600 dark:text-slate-300"
                   >
                     {p.label}
                   </button>
@@ -502,7 +507,7 @@ export function SchedulesPage() {
                 id="sched-tz"
                 value={timezone}
                 onChange={(e) => setTimezone(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                className="w-full px-3 py-2 text-sm rounded-lg fs-inset"
               >
                 {TIMEZONES.map((tz) => (
                   <option key={tz} value={tz}>
@@ -525,14 +530,14 @@ export function SchedulesPage() {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="px-4 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700"
+                className="px-4 py-2 text-sm rounded-lg border fs-border"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2 text-sm font-medium rounded-lg bg-[#2563EB] text-white"
+                className="px-4 py-2 text-sm font-medium rounded-lg bg-accent text-white"
               >
                 {saving ? 'Saving...' : editing ? 'Save Changes' : 'Create Schedule'}
               </button>

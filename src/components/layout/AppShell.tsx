@@ -60,17 +60,17 @@ export function AppShell({ title, action, children }: AppShellProps) {
         <button
           type="button"
           onClick={() => handleNav('/dashboard')}
-          className="flex items-center gap-2.5 px-3 py-2 w-full text-left rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
+          className="flex items-center gap-2.5 px-3 py-2 w-full text-left rounded-lg hover:bg-accent-soft transition-colors"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2563EB] text-white shrink-0">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white shrink-0">
             <GitBranch className="w-4 h-4" />
           </span>
-          <span className="font-display text-base font-bold tracking-tight text-[#202A3B] dark:text-[#F3F4F6] whitespace-nowrap">
+          <span className="font-display text-base font-bold tracking-tight text-ink whitespace-nowrap">
             {BRAND_CONFIG.name}
           </span>
         </button>
 
-        <div className="mt-4 px-3 py-2 rounded-lg bg-slate-100/80 dark:bg-[#222E40] border border-slate-200/80 dark:border-slate-700/70">
+        <div className="mt-4 fs-inset px-3 py-2 rounded-lg">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Personal Workspace</p>
           <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate mt-0.5">
             {user?.workspace?.name || 'My Workspace'}
@@ -95,10 +95,11 @@ export function AppShell({ title, action, children }: AppShellProps) {
                 type="button"
                 data-tour={tourId}
                 onClick={() => handleNav(item.path)}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                aria-current={active ? 'page' : undefined}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
                   active
-                    ? 'bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-[#60A5FA]'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-accent-soft border border-accent-soft-border text-accent-ink shadow-[var(--raise-sm)]'
+                    : 'border border-transparent text-slate-600 dark:text-slate-300 hover:bg-accent-soft hover:text-ink dark:hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -109,14 +110,14 @@ export function AppShell({ title, action, children }: AppShellProps) {
         </nav>
       </div>
 
-      <div className="border-t border-slate-200 dark:border-slate-800 pt-4 px-2 space-y-2">
+      <div className="border-t fs-border pt-4 px-2 space-y-2">
         <button
           type="button"
           onClick={() => {
             setMobileMenuOpen(false);
             startTour(0);
           }}
-          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:text-[#60A5FA] transition-colors whitespace-nowrap"
+          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-lg border fs-border text-slate-700 dark:text-slate-200 hover:border-accent hover:text-accent transition-colors whitespace-nowrap"
         >
           <Compass className="w-3.5 h-3.5 shrink-0" />
           <span>Getting Started Tour</span>
@@ -134,7 +135,7 @@ export function AppShell({ title, action, children }: AppShellProps) {
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             aria-pressed={theme === 'dark'}
-            className="flex-1 flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+            className="flex-1 flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded-lg border fs-border text-slate-700 dark:text-slate-200 hover:bg-accent-soft transition-colors whitespace-nowrap"
           >
             {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
@@ -143,7 +144,7 @@ export function AppShell({ title, action, children }: AppShellProps) {
             type="button"
             onClick={handleLogout}
             aria-label="Sign out"
-            className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400 whitespace-nowrap"
+            className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border fs-border text-slate-700 dark:text-slate-200 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400 transition-colors whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign Out</span>
@@ -154,11 +155,12 @@ export function AppShell({ title, action, children }: AppShellProps) {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F5F7FB] dark:bg-[#111827] text-[#202A3B] dark:text-[#F3F4F6]">
+    <div className="min-h-screen flex fs-canvas text-ink">
       {/* Desktop Sidebar */}
       <aside
         data-tour="nav-sidebar"
-        className="hidden lg:flex w-64 shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434]/95 backdrop-blur-md"
+        className="hidden lg:flex w-64 shrink-0 flex-col fs-bar !border-b-0 border-r"
+        style={{ borderRight: '1px solid var(--glass-border)' }}
       >
         {sidebarContent}
       </aside>
@@ -167,10 +169,16 @@ export function AppShell({ title, action, children }: AppShellProps) {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/50"
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] bg-white dark:bg-[#1B2434] h-full shadow-xl">
+          <aside
+            className="relative z-10 w-72 max-w-[85vw] h-full shadow-2xl"
+            style={{
+              background: 'var(--raised-bg-strong)',
+              borderRight: '1px solid var(--glass-border)',
+            }}
+          >
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
@@ -186,14 +194,14 @@ export function AppShell({ title, action, children }: AppShellProps) {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="relative z-30 h-16 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434]/85 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-2.5 sm:gap-4">
+        <header className="relative z-30 fs-bar h-16 shrink-0 px-4 sm:px-6 flex items-center justify-between gap-2.5 sm:gap-4">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 sm:flex-initial">
             <button
               type="button"
               data-tour="mobile-menu-btn"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 shrink-0"
+              className="lg:hidden p-2 rounded-lg border fs-border text-slate-600 dark:text-slate-300 shrink-0"
             >
               <Menu className="w-4 h-4" />
             </button>
@@ -217,7 +225,7 @@ export function AppShell({ title, action, children }: AppShellProps) {
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               aria-pressed={theme === 'dark'}
               title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] text-slate-600 dark:text-slate-300 hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:text-[#60A5FA] transition-colors shrink-0"
+              className="p-2 rounded-lg border fs-border fs-chip text-slate-600 dark:text-slate-300 hover:border-accent hover:text-accent transition-colors shrink-0"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -226,7 +234,7 @@ export function AppShell({ title, action, children }: AppShellProps) {
                 type="button"
                 onClick={() => navigate('/workflows?new=1')}
                 aria-label="New Workflow"
-                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-accent hover:bg-accent-deep text-white text-sm font-medium transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 <span className="hidden sm:inline">New Workflow</span>

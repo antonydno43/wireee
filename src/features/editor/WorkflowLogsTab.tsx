@@ -60,7 +60,7 @@ function StatusIcon({ status }: { status: ExecutionStatus }) {
     return <AlertCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />;
   }
   if (status === 'running' || status === 'queued') {
-    return <Loader2 className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA] animate-spin shrink-0" />;
+    return <Loader2 className="w-3.5 h-3.5 text-accent animate-spin shrink-0" />;
   }
   if (status === 'waiting') {
     return <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />;
@@ -77,7 +77,7 @@ function statusTextClass(status: ExecutionStatus): string {
       return 'text-rose-700 dark:text-rose-400';
     case 'running':
     case 'queued':
-      return 'text-[#2563EB] dark:text-[#60A5FA]';
+      return 'text-accent';
     case 'waiting':
       return 'text-amber-700 dark:text-amber-400';
     default:
@@ -267,7 +267,7 @@ export function WorkflowLogsTab({
   return (
     <div className="flex flex-col h-full min-h-0" data-testid="workflow-logs-tab">
       {/* Logs Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2 border-b border-slate-200 dark:border-slate-800 shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2 border-b fs-border shrink-0">
         <div className="flex flex-wrap items-center gap-3">
           {/* Stream Status Indicator */}
           <div
@@ -307,7 +307,7 @@ export function WorkflowLogsTab({
           {latestExecution && (
             <div
               data-testid="logs-latest-execution-status"
-              className="inline-flex items-center gap-1.5 text-xs border-l border-slate-200 dark:border-slate-700 pl-3"
+              className="inline-flex items-center gap-1.5 text-xs border-l fs-border pl-3"
             >
               <StatusIcon status={latestExecution.status} />
               <span className="text-slate-500 dark:text-slate-400">Latest run:</span>
@@ -321,7 +321,7 @@ export function WorkflowLogsTab({
                 <button
                   type="button"
                   onClick={() => onOpenExecution(latestExecution.id)}
-                  className="inline-flex items-center gap-1 text-[#2563EB] dark:text-[#60A5FA] hover:underline ml-1"
+                  className="inline-flex items-center gap-1 text-accent hover:underline ml-1"
                   title="Inspect latest execution"
                 >
                   <span className="font-mono text-[11px]">{latestExecution.id.slice(0, 8)}</span>
@@ -337,7 +337,7 @@ export function WorkflowLogsTab({
           <div
             role="group"
             aria-label="Filter logs by level"
-            className="inline-flex items-center rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111827] p-0.5"
+            className="inline-flex items-center rounded-md border fs-border bg-slate-50 dark:bg-surface-0 p-0.5"
           >
             {(['all', 'info', 'warn', 'error'] as const).map((lvl) => (
               <button
@@ -347,7 +347,7 @@ export function WorkflowLogsTab({
                 onClick={() => setLevelFilter(lvl)}
                 className={`px-1.5 py-0.5 text-[11px] font-medium rounded uppercase tracking-wide transition-colors tabular-nums ${
                   levelFilter === lvl
-                    ? 'bg-white dark:bg-[#222E40] text-slate-900 dark:text-slate-100 shadow-xs'
+                    ? 'bg-white dark:bg-surface-2 text-slate-900 dark:text-slate-100 shadow-xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
@@ -365,7 +365,7 @@ export function WorkflowLogsTab({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter logs..."
               aria-label="Filter execution logs"
-              className="w-28 sm:w-36 pl-6 pr-2 py-1 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] focus:outline-none focus:border-[#2563EB]"
+              className="w-28 sm:w-36 pl-6 pr-2 py-1 text-[11px] rounded-md border fs-border bg-white dark:bg-surface-0 focus:outline-none focus:border-accent"
             />
           </div>
 
@@ -383,7 +383,7 @@ export function WorkflowLogsTab({
             <button
               type="button"
               onClick={() => setClearedBeforeIso(null)}
-              className="px-2 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-slate-700 text-[#2563EB] dark:text-[#60A5FA] hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="px-2 py-1 text-[11px] font-medium rounded-md border fs-border text-accent hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               Show history
             </button>
@@ -393,7 +393,7 @@ export function WorkflowLogsTab({
               onClick={handleClearView}
               disabled={visibleBaseLogs.length === 0}
               title="Clear current log view"
-              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-md border fs-border text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
             >
               <Trash2 className="w-3 h-3" />
               <span>Clear</span>
@@ -468,7 +468,7 @@ export function WorkflowLogsTab({
                   <button
                     type="button"
                     onClick={() => onSelectNode?.(ev.node_id!)}
-                    className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-[#2563EB] shrink-0"
+                    className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-accent shrink-0"
                     title="Focus node in editor"
                   >
                     {ev.node_id}

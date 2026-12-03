@@ -50,6 +50,12 @@
 --   2. `SET LOCAL app.user_id = '<uuid>'` inside the transaction.
 -- Every policy then scopes rows to that user's workspaces. Unset/malformed
 -- `app.user_id` fails CLOSED (NULL predicate → zero rows).
+-- SIGNUP (the one pre-identity write path): the backend generates the new
+-- user's UUID, runs `SET LOCAL app.user_id = '<new user uuid>'` in the signup
+-- transaction, and then inserts the users + workspaces rows. Both INSERTs pass
+-- the WITH CHECK predicates above (id = app_user_id() and
+-- owner_user_id = app_user_id()) without weakening the model with an
+-- anonymous-insert policy.
 --
 -- NOTE ON THE TABLE OWNER: connecting as the table owner (e.g. Supabase's
 -- `postgres` role) bypasses RLS by PostgreSQL design. The lockdown below is
@@ -601,14 +607,25 @@ CREATE POLICY audit_logs_insert_app ON public.audit_logs TO app_backend
   WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
 
 -- Least privilege: claims are write-once (INSERT) and pruned (DELETE);
--- the dispatcher never SELECTs or UPDATEs them.
+-- the dispatcher never SELECTs or UPDATEs them. The ledger itself carries no
+-- workspace_id column (it is a pure schedule_id + execution_key idempotency
+-- ledger), so the policies scope through schedules -> workspaces instead.
+-- The uncorrelated IN-subquery is planned as an InitPlan (once per statement).
 CREATE POLICY dispatch_claims_insert_app ON public.schedule_dispatch_claims TO app_backend
   FOR INSERT
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  WITH CHECK (schedule_id IN (
+    SELECT s.id FROM public.schedules s
+    JOIN public.workspaces w ON w.id = s.workspace_id
+    WHERE w.owner_user_id = public.app_user_id()
+  ));
 
 CREATE POLICY dispatch_claims_delete_app ON public.schedule_dispatch_claims TO app_backend
   FOR DELETE
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  USING (schedule_id IN (
+    SELECT s.id FROM public.schedules s
+    JOIN public.workspaces w ON w.id = s.workspace_id
+    WHERE w.owner_user_id = public.app_user_id()
+  ));
 
 -- ============================================================================
 -- 14. AUTHENTICATION BOOTSTRAP (SECURITY DEFINER) — the ONLY privileged reads

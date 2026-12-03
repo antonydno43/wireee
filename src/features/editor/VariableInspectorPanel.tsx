@@ -129,12 +129,12 @@ export function VariableInspectorPanel({
   return (
     <div
       data-testid="variable-inspector-panel"
-      className="flex flex-col h-full bg-white/95 dark:bg-[#1B2434]/95"
+      className="flex flex-col h-full bg-white/95 dark:bg-surface-1/95"
     >
       {/* Header */}
-      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+      <div className="px-4 py-3 border-b fs-border flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <Braces className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA] shrink-0" />
+          <Braces className="w-4 h-4 text-accent shrink-0" />
           <div className="min-w-0">
             <h2 className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
               Variable Inspector
@@ -174,7 +174,7 @@ export function VariableInspectorPanel({
               Select a node on the canvas to evaluate its mapped <code className="font-mono">{'{{...}}'}</code> expressions in real time.
             </p>
           ) : inspectorState.evaluatedExpressions.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-200 dark:border-slate-700 p-3 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            <div className="rounded-lg border border-dashed fs-border p-3 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
               No <code className="font-mono text-slate-700 dark:text-slate-200">{'{{...}}'}</code> expressions configured on{' '}
               <span className="font-medium text-slate-700 dark:text-slate-200">
                 {selectedNode.data.label}
@@ -193,7 +193,7 @@ export function VariableInspectorPanel({
                     className={`rounded-lg border p-2.5 space-y-1.5 ${
                       hasErrors
                         ? 'border-rose-200 dark:border-rose-800 bg-rose-50/50 dark:bg-rose-950/30'
-                        : 'border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-[#111827]/70'
+                        : 'fs-border bg-slate-50/70 dark:bg-surface-0/70'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -253,7 +253,7 @@ export function VariableInspectorPanel({
               value={sandboxExpr}
               onChange={(e) => setSandboxExpr(e.target.value)}
               placeholder="{{trigger.body.amount * 2}}"
-              className="w-full pr-7 pl-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#2563EB]"
+              className="w-full pr-7 pl-2.5 py-1.5 text-xs font-mono rounded-lg fs-inset text-slate-900 dark:text-slate-100 focus:outline-none focus:border-accent"
             />
             {sandboxExpr && (
               <button
@@ -269,7 +269,7 @@ export function VariableInspectorPanel({
           {sandboxResult && (
             <div
               data-testid="sandbox-eval-output"
-              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111827] px-2.5 py-2 text-xs font-mono break-all"
+              className="rounded-lg border fs-border bg-slate-50 dark:bg-surface-0 px-2.5 py-2 text-xs font-mono break-all"
             >
               {sandboxResult.errors.length > 0 ? (
                 <span className="text-rose-600 dark:text-rose-400">
@@ -293,7 +293,7 @@ export function VariableInspectorPanel({
             <div
               role="tablist"
               aria-label="Output source"
-              className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-[#111827]"
+              className="inline-flex rounded-lg border fs-border p-0.5 bg-slate-50 dark:bg-surface-0"
             >
               <button
                 type="button"
@@ -302,7 +302,7 @@ export function VariableInspectorPanel({
                 onClick={() => setOutputTab('previous')}
                 className={`px-2 py-0.5 text-[11px] font-medium rounded-md transition-colors ${
                   outputTab === 'previous'
-                    ? 'bg-white dark:bg-[#222E40] text-slate-900 dark:text-white shadow-xs'
+                    ? 'bg-white dark:bg-surface-2 text-slate-900 dark:text-white shadow-xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
@@ -315,7 +315,7 @@ export function VariableInspectorPanel({
                 onClick={() => setOutputTab('trigger')}
                 className={`px-2 py-0.5 text-[11px] font-medium rounded-md transition-colors ${
                   outputTab === 'trigger'
-                    ? 'bg-white dark:bg-[#222E40] text-slate-900 dark:text-white shadow-xs'
+                    ? 'bg-white dark:bg-surface-2 text-slate-900 dark:text-white shadow-xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
@@ -330,7 +330,7 @@ export function VariableInspectorPanel({
                 <button
                   type="button"
                   onClick={() => onSelectNode(activeDataSource.node.id)}
-                  className="inline-flex items-center gap-1 font-semibold text-slate-900 dark:text-slate-100 hover:text-[#2563EB] dark:hover:text-[#60A5FA] truncate max-w-full"
+                  className="inline-flex items-center gap-1 font-semibold text-slate-900 dark:text-slate-100 hover:text-accent truncate max-w-full"
                   title="Jump to this node"
                 >
                   <span className="truncate">{activeDataSource.node.data.label}</span>
@@ -351,7 +351,7 @@ export function VariableInspectorPanel({
           {activeFields.length > 0 && (
             <div className="space-y-1">
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-[#2563EB] dark:text-[#60A5FA]" />
+                <Sparkles className="w-3 h-3 text-accent" />
                 Click any path to copy expression
               </p>
               <div className="max-h-40 overflow-y-auto space-y-1 pr-0.5">
@@ -360,17 +360,17 @@ export function VariableInspectorPanel({
                     key={field.path}
                     type="button"
                     onClick={() => handleCopyToken(field.path)}
-                    className="w-full flex items-center justify-between gap-2 text-left px-2 py-1.5 rounded-md border border-slate-200/70 dark:border-slate-700/70 hover:border-[#2563EB] bg-slate-50/50 dark:bg-[#111827]/50 text-[11px] group"
+                    className="w-full flex items-center justify-between gap-2 text-left px-2 py-1.5 rounded-md border border-slate-200/70 dark:border-slate-700/70 hover:border-accent bg-slate-50/50 dark:bg-surface-0/50 text-[11px] group"
                   >
                     <div className="min-w-0">
-                      <code className="block font-mono text-[#2563EB] dark:text-[#60A5FA] truncate">
+                      <code className="block font-mono text-accent truncate">
                         {`{{${field.path}}}`}
                       </code>
                       <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate">
                         {field.preview}
                       </span>
                     </div>
-                    <Copy className="w-3 h-3 text-slate-400 group-hover:text-[#2563EB] shrink-0" />
+                    <Copy className="w-3 h-3 text-slate-400 group-hover:text-accent shrink-0" />
                   </button>
                 ))}
               </div>
@@ -384,7 +384,7 @@ export function VariableInspectorPanel({
             </p>
             <pre
               data-testid="previous-node-json"
-              className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#111827] font-mono text-[11px] text-slate-800 dark:text-slate-200 overflow-x-auto max-h-56 whitespace-pre-wrap break-all"
+              className="p-2.5 rounded-lg border fs-border bg-slate-50 dark:bg-surface-0 font-mono text-[11px] text-slate-800 dark:text-slate-200 overflow-x-auto max-h-56 whitespace-pre-wrap break-all"
             >
               {JSON.stringify(activeJson ?? {}, null, 2)}
             </pre>

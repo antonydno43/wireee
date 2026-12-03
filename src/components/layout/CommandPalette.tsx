@@ -38,7 +38,7 @@ interface SearchWorkflowResult {
 
 function renderItemIcon(item: CommandPaletteItem, theme: 'light' | 'dark') {
   if (item.category === 'Workflows') {
-    return <Workflow className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA] shrink-0" />;
+    return <Workflow className="w-4 h-4 text-accent shrink-0" />;
   }
   switch (item.id) {
     case 'nav-dashboard':
@@ -166,9 +166,9 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         }
       }}
     >
-      <div className="w-full max-w-lg rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] shadow-2xl overflow-hidden">
+      <div className="w-full max-w-lg rounded-xl fs-raised shadow-2xl overflow-hidden">
         {/* Search Input Header */}
-        <div className="flex items-center gap-2.5 px-3.5 py-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-center gap-2.5 px-3.5 py-3 border-b fs-border">
           <Search className="w-4 h-4 text-slate-400 shrink-0" />
           <input
             ref={inputRef}
@@ -240,7 +240,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                         onClick={() => executeItem(item)}
                         className={`w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-lg text-left transition-colors ${
                           selected
-                            ? 'bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-[#60A5FA]'
+                            ? 'bg-accent-soft text-accent'
                             : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
                         }`}
                       >
@@ -263,7 +263,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                             </span>
                           )}
                           {item.shortcut && (
-                            <kbd className="px-1.5 py-0.5 text-[10px] font-mono rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111827] text-slate-500 dark:text-slate-400">
+                            <kbd className="px-1.5 py-0.5 text-[10px] font-mono rounded border fs-border bg-slate-50 dark:bg-surface-0 text-slate-500 dark:text-slate-400">
                               {item.shortcut}
                             </kbd>
                           )}
@@ -278,10 +278,10 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         </div>
 
         {/* Footer Hints */}
-        <div className="px-3.5 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#151C2A] flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="px-3.5 py-2 border-t fs-border bg-slate-50/80 dark:bg-surface-0 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1">
-              <kbd className="px-1 py-0.5 font-mono rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434]">
+              <kbd className="px-1 py-0.5 font-mono rounded fs-raised">
                 ↑↓
               </kbd>
               navigate
@@ -291,7 +291,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               select
             </span>
             <span className="inline-flex items-center gap-1">
-              <kbd className="px-1 py-0.5 font-mono rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434]">
+              <kbd className="px-1 py-0.5 font-mono rounded fs-raised">
                 esc
               </kbd>
               close

@@ -123,12 +123,32 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
   };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F5F7FB] dark:bg-[#111827] text-[#202A3B] dark:text-[#F3F4F6]">
+    <div className="min-h-screen flex flex-col lg:flex-row fs-canvas text-ink">
       {/* Left Brand Panel */}
-      <div className="lg:w-[44%] bg-[#1E293B] text-white p-8 sm:p-12 flex flex-col justify-between relative overflow-hidden">
+      <div
+        className="lg:w-[44%] text-white p-8 sm:p-12 flex flex-col justify-between relative overflow-hidden"
+        style={{
+          background:
+            'radial-gradient(900px 600px at 85% -10%, rgba(47, 214, 188, 0.28), transparent 60%), radial-gradient(700px 500px at -10% 110%, rgba(217, 119, 6, 0.20), transparent 55%), linear-gradient(160deg, #0c1210 0%, #12201c 55%, #0a1512 100%)',
+        }}
+      >
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 opacity-[0.13] pointer-events-none"
+          style={{
+            backgroundImage:
+              'linear-gradient(rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.6) 1px, transparent 1px)',
+            backgroundSize: '36px 36px',
+            maskImage: 'radial-gradient(75% 75% at 50% 40%, black, transparent)',
+            WebkitMaskImage: 'radial-gradient(75% 75% at 50% 40%, black, transparent)',
+          }}
+        />
         <div className="relative z-10 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2563EB] text-white">
+            <span
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-white"
+              style={{ background: 'linear-gradient(180deg, #35d9c1, #0e8c74)' }}
+            >
               <GitBranch className="w-5 h-5" />
             </span>
             <span className="font-display text-lg font-bold tracking-tight">{BRAND_CONFIG.name}</span>
@@ -170,7 +190,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
 
       {/* Right Auth Form */}
       <div className="flex-1 flex items-center justify-center p-6 sm:p-12">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434]/95 backdrop-blur-md p-6 sm:p-8 shadow-sm">
+        <div className="w-full max-w-md rounded-2xl fs-panel p-6 sm:p-8 shadow-sm">
           <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
             {mode === 'login' && 'Sign in to your workspace'}
             {mode === 'signup' && 'Create your personal workspace'}
@@ -191,7 +211,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
           )}
 
           {infoMessage && (
-            <div className="mt-4 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 px-3.5 py-2.5 text-sm text-blue-700 dark:text-blue-300">
+            <div className="mt-4 rounded-lg border border-accent-soft-border dark:border-accent-soft-border bg-accent-soft dark:bg-accent-soft px-3.5 py-2.5 text-sm text-accent-ink dark:text-accent-ink">
               {infoMessage}
             </div>
           )}
@@ -210,7 +230,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
                     autoComplete="email"
                     placeholder="you@company.com"
                     {...loginForm.register('email')}
-                    className="w-full pl-9 pr-3 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    className="w-full pl-9 pr-3 py-2.5 text-sm rounded-lg fs-inset focus:outline-none focus:ring-2 focus:ring-accent"
                   />
                 </div>
                 {loginForm.formState.errors.email && (
@@ -226,7 +246,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
                   <button
                     type="button"
                     onClick={() => navigate('/forgot-password')}
-                    className="text-xs font-medium text-[#2563EB] dark:text-[#60A5FA] hover:underline"
+                    className="text-xs font-medium text-accent hover:underline"
                   >
                     Forgot password?
                   </button>
@@ -239,7 +259,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
                     autoComplete="current-password"
                     placeholder="••••••••"
                     {...loginForm.register('password')}
-                    className="w-full pl-9 pr-3 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    className="w-full pl-9 pr-3 py-2.5 text-sm rounded-lg fs-inset focus:outline-none focus:ring-2 focus:ring-accent"
                   />
                 </div>
                 {loginForm.formState.errors.password && (
@@ -250,7 +270,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-medium transition-colors"
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-60 text-white text-sm font-medium transition-colors"
               >
                 <span>{submitting ? 'Signing in...' : 'Sign In'}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -261,7 +281,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
                 <button
                   type="button"
                   onClick={() => navigate('/signup')}
-                  className="font-semibold text-[#2563EB] dark:text-[#60A5FA] hover:underline"
+                  className="font-semibold text-accent hover:underline"
                 >
                   Create account
                 </button>
@@ -282,7 +302,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
                     type="text"
                     placeholder="Aarav Mehta"
                     {...signupForm.register('fullName')}
-                    className="w-full pl-9 pr-3 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    className="w-full pl-9 pr-3 py-2.5 text-sm rounded-lg fs-inset focus:outline-none focus:ring-2 focus:ring-accent"
                   />
                 </div>
                 {signupForm.formState.errors.fullName && (
@@ -302,7 +322,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
                     autoComplete="email"
                     placeholder="you@company.com"
                     {...signupForm.register('email')}
-                    className="w-full pl-9 pr-3 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    className="w-full pl-9 pr-3 py-2.5 text-sm rounded-lg fs-inset focus:outline-none focus:ring-2 focus:ring-accent"
                   />
                 </div>
                 {signupForm.formState.errors.email && (
@@ -322,7 +342,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
                     autoComplete="new-password"
                     placeholder="At least 8 characters"
                     {...signupForm.register('password')}
-                    className="w-full pl-9 pr-3 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    className="w-full pl-9 pr-3 py-2.5 text-sm rounded-lg fs-inset focus:outline-none focus:ring-2 focus:ring-accent"
                   />
                 </div>
                 {signupForm.formState.errors.password && (
@@ -333,7 +353,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-medium transition-colors"
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-60 text-white text-sm font-medium transition-colors"
               >
                 <span>{submitting ? 'Provisioning workspace...' : 'Create Personal Workspace'}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -344,7 +364,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
                 <button
                   type="button"
                   onClick={() => navigate('/login')}
-                  className="font-semibold text-[#2563EB] dark:text-[#60A5FA] hover:underline"
+                  className="font-semibold text-accent hover:underline"
                 >
                   Sign in
                 </button>
@@ -362,13 +382,13 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
                   id="forgot-email"
                   type="email"
                   {...forgotForm.register('email')}
-                  className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2.5 text-sm rounded-lg fs-inset"
                 />
               </div>
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-2.5 px-4 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium"
+                className="w-full py-2.5 px-4 rounded-lg bg-accent hover:bg-accent-deep text-white text-sm font-medium"
               >
                 {submitting ? 'Sending...' : 'Send Reset Instructions'}
               </button>
@@ -392,7 +412,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
                   id="reset-token"
                   type="text"
                   {...resetForm.register('token')}
-                  className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2.5 text-sm rounded-lg fs-inset"
                 />
               </div>
               <div>
@@ -403,13 +423,13 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
                   id="reset-pass"
                   type="password"
                   {...resetForm.register('password')}
-                  className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2.5 text-sm rounded-lg fs-inset"
                 />
               </div>
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-2.5 px-4 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium"
+                className="w-full py-2.5 px-4 rounded-lg bg-accent hover:bg-accent-deep text-white text-sm font-medium"
               >
                 {submitting ? 'Updating...' : 'Update Password'}
               </button>

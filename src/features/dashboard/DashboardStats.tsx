@@ -28,7 +28,7 @@ function SuccessRateTooltip({ active, payload }: CustomTooltipProps) {
   if (!active || !payload || payload.length === 0) return null;
   const pt = payload[0].payload;
   return (
-    <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] px-3 py-2.5 shadow-lg text-xs">
+    <div className="rounded-lg fs-raised px-3 py-2.5 shadow-lg text-xs">
       <p className="font-semibold text-slate-900 dark:text-slate-100">
         {pt.label} <span className="font-normal text-slate-500 dark:text-slate-400">({pt.day})</span>
       </p>
@@ -62,7 +62,7 @@ export function DashboardStats({ activityChart }: DashboardStatsProps) {
   return (
     <section
       aria-label="Last 7 days workflow execution success rates"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434] p-5"
+      className="rounded-xl fs-panel p-5"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
         <div>

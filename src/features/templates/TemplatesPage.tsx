@@ -87,8 +87,8 @@ export function TemplatesPage() {
                   onClick={() => setSelectedTag(tag)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-md border whitespace-nowrap transition-colors ${
                     active
-                      ? 'border-[#2563EB] bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-[#60A5FA]'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                      ? 'border-accent bg-accent-soft text-accent'
+                      : 'fs-border bg-white dark:bg-surface-1 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
                   }`}
                 >
                   {tag}
@@ -105,7 +105,7 @@ export function TemplatesPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search templates or tags..."
               aria-label="Search workflow templates"
-              className="w-full pl-9 pr-8 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#2563EB]"
+              className="w-full pl-9 pr-8 py-2 text-xs rounded-lg fs-raised text-slate-900 dark:text-slate-100 focus:outline-none focus:border-accent"
             />
             {searchQuery && (
               <button
@@ -121,7 +121,7 @@ export function TemplatesPage() {
         </div>
 
         {filtered.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div className="rounded-xl fs-panel p-10 text-center text-sm text-slate-500 dark:text-slate-400">
             No templates matched your filter. Try selecting "All" or clearing the search box.
           </div>
         ) : (
@@ -132,7 +132,7 @@ export function TemplatesPage() {
                 <div
                   key={tpl.id}
                   data-testid={`catalog-template-${tpl.id}`}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-5 flex flex-col justify-between gap-4 hover:border-[#2563EB]/60 transition-colors"
+                  className="rounded-xl fs-panel p-5 flex flex-col justify-between gap-4 hover:border-accent/60 transition-colors"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -152,7 +152,7 @@ export function TemplatesPage() {
                           key={tag}
                           type="button"
                           onClick={() => setSelectedTag(tag)}
-                          className="px-2 py-0.5 text-[11px] font-medium rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#222E40] text-slate-600 dark:text-slate-300 hover:border-[#2563EB]"
+                          className="px-2 py-0.5 text-[11px] font-medium rounded border fs-border fs-chip text-slate-600 dark:text-slate-300 hover:border-accent"
                         >
                           {tag}
                         </button>
@@ -181,7 +181,7 @@ export function TemplatesPage() {
                       type="button"
                       data-testid={`catalog-preview-${tpl.id}`}
                       onClick={() => setPreviewTemplate(tpl)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border fs-border hover:border-accent text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors"
                     >
                       <Eye className="w-3.5 h-3.5" />
                       <span>Preview</span>
@@ -191,7 +191,7 @@ export function TemplatesPage() {
                       type="button"
                       disabled={creatingId === tpl.id}
                       onClick={() => handleUseTemplate(tpl.id)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-medium transition-colors"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-accent hover:bg-accent-deep text-white text-xs font-medium transition-colors"
                     >
                       <Workflow className="w-3.5 h-3.5" />
                       <span>{creatingId === tpl.id ? 'Creating...' : 'Use Template'}</span>

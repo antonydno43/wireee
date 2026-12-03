@@ -39,7 +39,7 @@ function MonthlyVolumeTooltip({ active, payload }: MonthlyTooltipProps) {
   if (!active || !payload || payload.length === 0) return null;
   const pt = payload[0].payload;
   return (
-    <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] px-3 py-2.5 shadow-lg text-xs">
+    <div className="rounded-lg fs-raised px-3 py-2.5 shadow-lg text-xs">
       <p className="font-semibold text-slate-900 dark:text-slate-100">
         {pt.label} <span className="font-normal text-slate-500 dark:text-slate-400">({pt.month})</span>
       </p>
@@ -91,12 +91,12 @@ export function WorkflowsStatsPanel({
     <section
       aria-label="Workflow Stats"
       data-testid="workflows-stats-panel"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-[#1B2434]"
+      className="rounded-xl fs-panel"
     >
       {/* Header */}
-      <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+      <div className="px-4 sm:px-5 py-3.5 border-b fs-border flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <BarChart3 className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA] shrink-0" />
+          <BarChart3 className="w-4 h-4 text-accent shrink-0" />
           <div className="min-w-0">
             <h2 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
               Stats
@@ -114,7 +114,7 @@ export function WorkflowsStatsPanel({
             onClick={onRefresh}
             aria-label="Refresh workflow stats"
             title="Refresh stats"
-            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
+            className="p-1.5 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -123,7 +123,7 @@ export function WorkflowsStatsPanel({
             data-testid="toggle-workflows-stats-btn"
             onClick={() => setCollapsed((v) => !v)}
             aria-expanded={!collapsed}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap"
           >
             <span>{collapsed ? 'Show Stats' : 'Hide'}</span>
             {collapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
@@ -238,7 +238,7 @@ export function WorkflowsStatsPanel({
               </div>
 
               {/* Recharts Monthly Execution Volume Chart */}
-              <div className="px-4 sm:px-5 py-4 border-t border-slate-200 dark:border-slate-800">
+              <div className="px-4 sm:px-5 py-4 border-t fs-border">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
                   <div>
                     <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">

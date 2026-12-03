@@ -116,7 +116,7 @@ export function ExecutionDetailPage({ executionId }: { executionId: string }) {
           <button
             type="button"
             onClick={() => navigate('/executions')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border fs-border"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back</span>
@@ -137,7 +137,7 @@ export function ExecutionDetailPage({ executionId }: { executionId: string }) {
               type="button"
               disabled={acting}
               onClick={() => handleAction('retry')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-[#2563EB] text-white"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-accent text-white"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{exec.status === 'waiting' ? 'Resume Now' : 'Retry from Failure'}</span>
@@ -148,7 +148,7 @@ export function ExecutionDetailPage({ executionId }: { executionId: string }) {
               type="button"
               disabled={acting}
               onClick={() => handleAction('replay')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border fs-border"
             >
               <Play className="w-3.5 h-3.5" />
               <span>Replay</span>
@@ -158,11 +158,11 @@ export function ExecutionDetailPage({ executionId }: { executionId: string }) {
       }
     >
       {loading || !exec ? (
-        <div className="h-96 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1B2434] animate-pulse" />
+        <div className="h-96 rounded-xl border fs-border bg-white dark:bg-surface-1 animate-pulse" />
       ) : (
         <div className="space-y-5">
           {/* Summary Bar */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-4 flex flex-wrap items-center justify-between gap-4 text-sm">
+          <div className="rounded-xl fs-panel p-4 flex flex-wrap items-center justify-between gap-4 text-sm">
             <div className="flex flex-wrap items-center gap-4">
               <div className="flex items-center gap-1.5 font-semibold">
                 {exec.status === 'succeeded' ? (
@@ -179,7 +179,7 @@ export function ExecutionDetailPage({ executionId }: { executionId: string }) {
             <button
               type="button"
               onClick={() => navigate(`/workflows/${exec.workflow_id}/editor`)}
-              className="text-xs font-medium text-[#2563EB] hover:underline"
+              className="text-xs font-medium text-accent hover:underline"
             >
               Open Workflow Editor →
             </button>
@@ -194,7 +194,7 @@ export function ExecutionDetailPage({ executionId }: { executionId: string }) {
 
           {/* Graph + Step Inspector Split */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-7 h-[420px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1B2434] overflow-hidden">
+            <div className="lg:col-span-7 h-[420px] rounded-xl border fs-border bg-white dark:bg-surface-1 overflow-hidden">
               <ReactFlowProvider>
                 <ReactFlow
                   nodes={rfNodes}
@@ -211,7 +211,7 @@ export function ExecutionDetailPage({ executionId }: { executionId: string }) {
               </ReactFlowProvider>
             </div>
 
-            <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-4 flex flex-col max-h-[420px]">
+            <div className="lg:col-span-5 rounded-xl fs-panel p-4 flex flex-col max-h-[420px]">
               <h2 className="font-display text-sm font-semibold mb-3">
                 {selectedStep ? `${selectedStep.node_label} (${selectedStep.status})` : 'Select a node'}
               </h2>
@@ -233,12 +233,12 @@ export function ExecutionDetailPage({ executionId }: { executionId: string }) {
                       <button
                         type="button"
                         onClick={() => copyJson(selectedStep.input_data, 'Input')}
-                        className="inline-flex items-center gap-1 text-[#2563EB] hover:underline"
+                        className="inline-flex items-center gap-1 text-accent hover:underline"
                       >
                         <Copy className="w-3 h-3" /> Copy
                       </button>
                     </div>
-                    <pre className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 font-mono text-[11px] overflow-x-auto max-h-36">
+                    <pre className="p-2.5 rounded-lg bg-slate-50 dark:bg-surface-0 border fs-border font-mono text-[11px] overflow-x-auto max-h-36">
                       {JSON.stringify(selectedStep.input_data, null, 2)}
                     </pre>
                   </div>
@@ -249,12 +249,12 @@ export function ExecutionDetailPage({ executionId }: { executionId: string }) {
                       <button
                         type="button"
                         onClick={() => copyJson(selectedStep.output_data, 'Output')}
-                        className="inline-flex items-center gap-1 text-[#2563EB] hover:underline"
+                        className="inline-flex items-center gap-1 text-accent hover:underline"
                       >
                         <Copy className="w-3 h-3" /> Copy
                       </button>
                     </div>
-                    <pre className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 font-mono text-[11px] overflow-x-auto max-h-40">
+                    <pre className="p-2.5 rounded-lg bg-slate-50 dark:bg-surface-0 border fs-border font-mono text-[11px] overflow-x-auto max-h-40">
                       {JSON.stringify(selectedStep.output_data, null, 2)}
                     </pre>
                   </div>
@@ -266,7 +266,7 @@ export function ExecutionDetailPage({ executionId }: { executionId: string }) {
           </div>
 
           {/* Execution Event Timeline */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#1B2434] p-5">
+          <div className="rounded-xl fs-panel p-5">
             <h2 className="font-display text-sm font-semibold mb-3">Execution Logs</h2>
             <div className="space-y-1.5 font-mono text-xs max-h-60 overflow-y-auto">
               {(exec.events || []).map((ev) => (

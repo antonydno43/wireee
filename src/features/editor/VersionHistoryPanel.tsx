@@ -71,12 +71,12 @@ export function VersionHistoryPanel({
   return (
     <div
       data-testid="version-history-panel"
-      className="flex flex-col h-full bg-white dark:bg-[#1B2434] text-slate-900 dark:text-slate-100"
+      className="flex flex-col h-full bg-white dark:bg-surface-1 text-slate-900 dark:text-slate-100"
     >
       {/* Header */}
-      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+      <div className="px-4 py-3 border-b fs-border flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <History className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA] shrink-0" />
+          <History className="w-4 h-4 text-accent shrink-0" />
           <div className="min-w-0">
             <h2 className="font-display text-sm font-semibold truncate">Version History</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
@@ -98,7 +98,7 @@ export function VersionHistoryPanel({
       {/* Create Snapshot Form */}
       <form
         onSubmit={handleSaveSnapshot}
-        className="p-3 border-b border-slate-200 dark:border-slate-800 space-y-2 shrink-0 bg-slate-50/70 dark:bg-[#222E40]/50"
+        className="p-3 border-b fs-border space-y-2 shrink-0 bg-slate-50/70 dark:bg-surface-2/50"
       >
         <label
           htmlFor="snapshot-label-input"
@@ -115,13 +115,13 @@ export function VersionHistoryPanel({
             onChange={(e) => setSnapshotLabel(e.target.value)}
             placeholder="Label (e.g., Baseline v1)"
             maxLength={100}
-            className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] focus:outline-none focus:border-[#2563EB]"
+            className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg fs-raised focus:outline-none focus:border-accent"
           />
           <button
             type="submit"
             data-testid="save-snapshot-btn"
             disabled={savingSnapshot}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-60 text-white whitespace-nowrap shrink-0"
           >
             <Camera className="w-3.5 h-3.5" />
             <span>{savingSnapshot ? 'Saving...' : 'Save Snapshot'}</span>
@@ -151,7 +151,7 @@ export function VersionHistoryPanel({
                 data-testid={`version-item-${ver.id}`}
                 data-version-number={ver.version_number}
                 className={`transition-colors ${
-                  isExpanded ? 'bg-slate-50/70 dark:bg-[#222E40]/40' : ''
+                  isExpanded ? 'bg-slate-50/70 dark:bg-surface-2/40' : ''
                 }`}
               >
                 <button
@@ -180,7 +180,7 @@ export function VersionHistoryPanel({
                         meta.isPublished
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : meta.isCurrentDraft
-                            ? 'text-[#2563EB] dark:text-[#60A5FA]'
+                            ? 'text-accent'
                             : 'text-slate-500 dark:text-slate-400'
                       }`}
                     >
@@ -209,7 +209,7 @@ export function VersionHistoryPanel({
                     className="px-4 pb-3.5 pt-1 space-y-2.5 text-xs"
                   >
                     {/* Comparison vs current canvas */}
-                    <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] p-2.5 space-y-1.5">
+                    <div className="rounded-lg fs-raised p-2.5 space-y-1.5">
                       <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                         <GitBranch className="w-3.5 h-3.5 text-slate-400" />
                         <span>Comparison with current canvas</span>
@@ -279,7 +279,7 @@ export function VersionHistoryPanel({
                                   await onRestoreVersion(ver.id);
                                   setConfirmingVersionId(null);
                                 }}
-                                className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white"
+                                className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-60 text-white"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
                                 <span>{isRestoring ? 'Reverting...' : 'Confirm Revert'}</span>
@@ -288,7 +288,7 @@ export function VersionHistoryPanel({
                                 type="button"
                                 onClick={() => setConfirmingVersionId(null)}
                                 disabled={isRestoring}
-                                className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434]"
+                                className="px-2.5 py-1.5 text-xs font-medium rounded-lg fs-raised"
                               >
                                 Cancel
                               </button>
@@ -300,7 +300,7 @@ export function VersionHistoryPanel({
                             data-testid={`revert-version-btn-${ver.id}`}
                             disabled={isRestoring}
                             onClick={() => setConfirmingVersionId(ver.id)}
-                            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:text-[#60A5FA] transition-colors"
+                            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg fs-raised hover:border-accent hover:text-accent transition-colors"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
                             <span>Revert to this snapshot</span>

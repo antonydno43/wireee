@@ -155,7 +155,7 @@ export function ImportWorkflowModal({
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2434] p-6 shadow-xl space-y-4"
+        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl fs-raised p-6 shadow-xl space-y-4"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -189,8 +189,8 @@ export function ImportWorkflowModal({
           onDrop={handleDrop}
           className={`rounded-lg border border-dashed p-4 text-center transition-colors ${
             dragOver
-              ? 'border-[#2563EB] bg-blue-50/70 dark:bg-blue-950/30'
-              : 'border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-[#222E40]/60'
+              ? 'border-accent bg-accent-soft dark:bg-accent-soft'
+              : 'border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-surface-2/60'
           }`}
         >
           <input
@@ -203,7 +203,7 @@ export function ImportWorkflowModal({
             aria-label="Upload workflow JSON file"
           />
           <div className="flex flex-col sm:flex-row items-center justify-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-            <FileJson className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA] shrink-0" />
+            <FileJson className="w-4 h-4 text-accent shrink-0" />
             <span>
               {fileName ? (
                 <>
@@ -216,7 +216,7 @@ export function ImportWorkflowModal({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-600 bg-white dark:bg-[#1B2434] font-medium text-[#2563EB] dark:text-[#60A5FA] hover:border-[#2563EB] whitespace-nowrap"
+              className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-600 bg-white dark:bg-surface-1 font-medium text-accent hover:border-accent whitespace-nowrap"
             >
               Choose JSON file
             </button>
@@ -245,7 +245,7 @@ export function ImportWorkflowModal({
               }
             }}
             placeholder='{"schemaVersion": 1, "name": "My Workflow", "graph": {"nodes": [...], "edges": [...]}}'
-            className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40] focus:outline-none focus:border-[#2563EB]"
+            className="w-full px-3 py-2 text-xs font-mono rounded-lg fs-inset focus:outline-none focus:border-accent"
           />
         </div>
 
@@ -338,7 +338,7 @@ export function ImportWorkflowModal({
                   value={nameOverride}
                   onChange={(e) => setNameOverride(e.target.value)}
                   placeholder={singleItem?.name || 'Imported Workflow'}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2 text-xs rounded-lg fs-inset"
                 />
               </div>
             )}
@@ -355,7 +355,7 @@ export function ImportWorkflowModal({
                   id="import-wf-folder"
                   value={targetFolderId}
                   onChange={(e) => setTargetFolderId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
+                  className="w-full px-3 py-2 text-xs rounded-lg fs-inset"
                 >
                   <option value="">No Folder</option>
                   {folders.map((f) => (
@@ -373,7 +373,7 @@ export function ImportWorkflowModal({
           <button
             type="button"
             onClick={handleClose}
-            className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+            className="px-4 py-2 text-sm font-medium rounded-lg border fs-border hover:bg-slate-50 dark:hover:bg-slate-800"
           >
             Cancel
           </button>
@@ -381,7 +381,7 @@ export function ImportWorkflowModal({
             type="submit"
             data-testid="import-submit-btn"
             disabled={submitting || !preview.ok}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-50 text-white"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-50 text-white"
           >
             <Upload className="w-4 h-4" />
             <span>
