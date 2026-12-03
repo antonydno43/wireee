@@ -129,6 +129,7 @@ export function initSchema(db: DatabaseSync): void {
       start_date TEXT,
       end_date TEXT,
       enabled INTEGER NOT NULL DEFAULT 1,
+      origin TEXT NOT NULL DEFAULT 'graph' CHECK (origin IN ('graph', 'manual')),
       created_at TEXT NOT NULL
     );
 
@@ -327,6 +328,16 @@ export function initSchema(db: DatabaseSync): void {
   const wvColNames = new Set(wvCols.map((c) => c.name));
   if (!wvColNames.has('snapshot_label')) {
     db.exec("ALTER TABLE workflow_versions ADD COLUMN snapshot_label TEXT NOT NULL DEFAULT '';");
+  }
+
+  // Idempotent migration for pre-existing local SQLite databases (schedule origin tracking:
+  // graph-managed schedules are rebuilt on workflow save; manual schedules are user-owned)
+  const schCols = db.prepare('PRAGMA table_info(schedules)').all() as Array<{ name: string }>;
+  if (!schCols.some((c) => c.name === 'origin')) {
+    // Pre-existing rows were all created by graph sync, hence the 'graph' backfill default
+    db.exec(
+      "ALTER TABLE schedules ADD COLUMN origin TEXT NOT NULL DEFAULT 'graph' CHECK (origin IN ('graph', 'manual'));"
+    );
   }
 }
 

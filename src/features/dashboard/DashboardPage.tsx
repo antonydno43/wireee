@@ -12,6 +12,7 @@ import { WORKFLOW_TEMPLATES } from '../../core/templates';
 import { apiFetch } from '../../lib/api';
 import { useRouter } from '../../lib/router';
 import { useAppStore } from '../../stores/useAppStore';
+import { useCreateWorkflowFromTemplate } from '../../hooks/useCreateWorkflowFromTemplate';
 import { AppShell } from '../../components/layout/AppShell';
 import { DashboardStats } from './DashboardStats';
 import { FeaturedTemplates } from './FeaturedTemplates';
@@ -64,6 +65,7 @@ interface DashboardData {
 export function DashboardPage() {
   const { navigate } = useRouter();
   const { addToast } = useAppStore();
+  const createFromTemplate = useCreateWorkflowFromTemplate();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -85,31 +87,9 @@ export function DashboardPage() {
     } else {
       setCreating(true);
     }
-    try {
-      const tpl = WORKFLOW_TEMPLATES.find((t) => t.id === templateId);
-      const res = await apiFetch<{ id: string }>('/api/workflows', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: tpl ? tpl.name : 'Untitled Automation',
-          description: tpl ? tpl.description : '',
-          tags: tpl ? tpl.tags : [],
-          graph: tpl?.graph,
-        }),
-      });
-      if (tpl) {
-        addToast({ type: 'success', title: `Created "${tpl.name}"` });
-      }
-      navigate(`/workflows/${res.id}/editor`);
-    } catch (err) {
-      addToast({
-        type: 'error',
-        title: 'Could not create workflow',
-        message: err instanceof Error ? err.message : 'Unknown error',
-      });
-    } finally {
-      setCreating(false);
-      setCreatingTemplateId(null);
-    }
+    await createFromTemplate(templateId);
+    setCreating(false);
+    setCreatingTemplateId(null);
   };
 
   return (

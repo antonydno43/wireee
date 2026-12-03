@@ -7,10 +7,6 @@ import { z } from 'zod';
 import { PLAN_CATALOG } from '../../src/config/brand';
 import { validateWorkflowGraph } from '../../src/core/graph-validator';
 import { getNodeDefinition } from '../../src/core/node-registry';
-import {
-  filterTemplatesByTagAndQuery,
-  getAllTemplateTags,
-} from '../../src/core/template-tags';
 import { WORKFLOW_TEMPLATES } from '../../src/core/templates';
 import type {
   ExecutionStatus,
@@ -37,7 +33,6 @@ import { executionEventBus } from '../engine/event-bus';
 import { getProviderConfigurationStatus } from '../db/supabase-client';
 import {
   clearSessionCookie,
-  hashSessionToken,
   rateLimit,
   requireAuth,
   resolveAuthFromRequest,
@@ -143,11 +138,11 @@ function syncWorkflowTriggers(
   const scheduleNodes = graph.nodes.filter(
     (n) => (n.data?.nodeType || n.type) === 'schedule_trigger'
   );
-  // Remove schedules for this workflow that no longer exist, or update primary schedule
-  db.prepare('DELETE FROM schedules WHERE workflow_id = ? AND workspace_id = ?').run(
-    workflowId,
-    workspaceId
-  );
+  // Rebuild only graph-managed schedules (origin = 'graph').
+  // Manually created schedules (origin = 'manual') are user-owned and must survive graph saves.
+  db.prepare(
+    "DELETE FROM schedules WHERE workflow_id = ? AND workspace_id = ? AND origin = 'graph'"
+  ).run(workflowId, workspaceId);
 
   for (const node of scheduleNodes) {
     const cfg = node.data?.config || {};
@@ -157,8 +152,8 @@ function syncWorkflowTriggers(
     const calc = validateCronAndComputeNext(cron, tz);
     if (calc.valid) {
       db.prepare(
-        `INSERT INTO schedules (id, workspace_id, workflow_id, workflow_version_id, cron_expression, timezone, next_run_at, start_date, end_date, enabled, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO schedules (id, workspace_id, workflow_id, workflow_version_id, cron_expression, timezone, next_run_at, start_date, end_date, enabled, origin, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'graph', ?)`
       ).run(
         newId(),
         workspaceId,
@@ -269,7 +264,7 @@ export function registerApiRoutes(app: Express, db: DatabaseSync): void {
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
       db.prepare(
         'INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)'
-      ).run(newId(), userId, hashSessionToken(rawToken), expiresAt, now);
+      ).run(newId(), userId, hashApiKey(rawToken), expiresAt, now);
 
       db.exec('COMMIT');
       setSessionCookie(res, rawToken, req);
@@ -337,7 +332,7 @@ export function registerApiRoutes(app: Express, db: DatabaseSync): void {
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
     db.prepare(
       'INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)'
-    ).run(newId(), user.id, hashSessionToken(rawToken), expiresAt, nowIso());
+    ).run(newId(), user.id, hashApiKey(rawToken), expiresAt, nowIso());
 
     setSessionCookie(res, rawToken, req);
     writeAuditLog(db, workspace.id, user.id, 'user.login', 'session', null);
@@ -362,7 +357,7 @@ export function registerApiRoutes(app: Express, db: DatabaseSync): void {
     const authHeader = req.headers.authorization;
     const rawToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : cookieToken;
     if (rawToken) {
-      db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashSessionToken(rawToken));
+      db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashApiKey(rawToken));
     }
     clearSessionCookie(res, req);
     res.json({ ok: true });
@@ -415,7 +410,7 @@ export function registerApiRoutes(app: Express, db: DatabaseSync): void {
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
       db.prepare(
         'INSERT INTO password_resets (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)'
-      ).run(newId(), user.id, hashSessionToken(token), expiresAt, nowIso());
+      ).run(newId(), user.id, hashApiKey(token), expiresAt, nowIso());
 
       const ws = db
         .prepare('SELECT id FROM workspaces WHERE owner_user_id = ?')
@@ -425,7 +420,9 @@ export function registerApiRoutes(app: Express, db: DatabaseSync): void {
         const appUrl = process.env.APP_URL || 'http://localhost:3000';
         await sendWorkspaceNotification(db, {
           workspaceId: ws.id,
-          notificationType: 'billing_status_changed',
+          // Transactional security email: 'password_reset' has no preference row,
+          // so it is never suppressed by notification preferences.
+          notificationType: 'password_reset',
           subject: 'Flow Studio — Reset your password',
           htmlBody: `<p>Use this link to reset your password: <a href="${appUrl}/reset-password?token=${token}">Reset Password</a></p>`,
           textBody: `Reset your password at ${appUrl}/reset-password?token=${token}`,
@@ -449,7 +446,7 @@ export function registerApiRoutes(app: Express, db: DatabaseSync): void {
 
     const row = db
       .prepare('SELECT id, user_id, expires_at, used_at FROM password_resets WHERE token_hash = ?')
-      .get(hashSessionToken(parsed.data.token)) as
+      .get(hashApiKey(parsed.data.token)) as
       | { id: string; user_id: string; expires_at: string; used_at: string | null }
       | undefined;
 
@@ -1704,46 +1701,8 @@ export function registerApiRoutes(app: Express, db: DatabaseSync): void {
     res.json(validation);
   });
 
-  app.post('/api/workflows/:id/publish', authGuard, (req, res) => {
-    const wsId = req.auth!.workspaceId;
-    const wf = db
-      .prepare('SELECT * FROM workflows WHERE id = ? AND workspace_id = ?')
-      .get(req.params.id, wsId) as Record<string, unknown> | undefined;
-    if (!wf) return res.status(404).json({ error: 'Workflow not found.' });
-
-    const draftVer = db
-      .prepare('SELECT * FROM workflow_versions WHERE id = ? AND workflow_id = ?')
-      .get(wf.current_draft_version_id as string, wf.id as string) as Record<string, unknown> | undefined;
-    if (!draftVer) return res.status(400).json({ error: 'No draft version found.' });
-
-    const graph = JSON.parse(String(draftVer.graph_definition)) as WorkflowGraph;
-    const connRows = db
-      .prepare('SELECT id FROM connections WHERE workspace_id = ?')
-      .all(wsId) as Array<{ id: string }>;
-    const validation = validateWorkflowGraph(graph, {
-      availableConnectionIds: new Set(connRows.map((c) => c.id)),
-    });
-
-    if (!validation.valid) {
-      return res.status(422).json({ error: 'Workflow validation failed before publishing.', validation });
-    }
-
-    const now = nowIso();
-    db.prepare('UPDATE workflow_versions SET published_at = ?, validation_result = ? WHERE id = ?').run(
-      now,
-      JSON.stringify(validation),
-      draftVer.id as string
-    );
-    db.prepare(
-      'UPDATE workflows SET published_version_id = ?, updated_at = ? WHERE id = ?'
-    ).run(draftVer.id as string, now, wf.id as string);
-
-    writeAuditLog(db, wsId, req.auth!.userId, 'workflow.published', 'workflow', wf.id as string, {
-      version_number: draftVer.version_number,
-    });
-    res.json({ ok: true, published_version_id: draftVer.id, validation });
-  });
-
+  // Publishing is performed via POST /api/workflows/:id/activate, which validates,
+  // publishes the current draft, flips status to active and syncs schedules/webhooks.
   app.post('/api/workflows/:id/activate', authGuard, (req, res) => {
     const wsId = req.auth!.workspaceId;
     const wf = db
@@ -1852,6 +1811,12 @@ export function registerApiRoutes(app: Express, db: DatabaseSync): void {
       ver ? String(ver.validation_result) : JSON.stringify({ valid: true, errors: [], warnings: [] }),
       now
     );
+    // Mirror bulk-duplicate behaviour: provision triggers (schedules/webhook endpoint)
+    // for the copy. They stay disabled until the copy is activated.
+    const copiedGraph = ver
+      ? (JSON.parse(String(ver.graph_definition)) as WorkflowGraph)
+      : { nodes: [], edges: [] };
+    syncWorkflowTriggers(db, wsId, newWfId, newVerId, copiedGraph, false);
     res.status(201).json({ id: newWfId });
   });
 
@@ -2519,13 +2484,8 @@ export function registerApiRoutes(app: Express, db: DatabaseSync): void {
   });
 
   // ==================== TEMPLATES & DRY-RUN SIMULATION ====================
-  app.get('/api/templates', authGuard, (req, res) => {
-    const tag = req.query.tag ? String(req.query.tag) : 'All';
-    const q = req.query.q ? String(req.query.q) : '';
-    const templates = filterTemplatesByTagAndQuery(WORKFLOW_TEMPLATES, tag, q);
-    const tags = getAllTemplateTags(WORKFLOW_TEMPLATES);
-    res.json({ templates, tags });
-  });
+  // The template catalog is a static client-side bundle (src/core/templates.ts);
+  // the server only provides the authenticated dry-run simulation below.
 
   app.post('/api/templates/:id/test-run', authGuard, async (req, res) => {
     const template = WORKFLOW_TEMPLATES.find((t) => t.id === req.params.id);
@@ -3024,8 +2984,8 @@ export function registerApiRoutes(app: Express, db: DatabaseSync): void {
 
     const id = newId();
     db.prepare(
-      `INSERT INTO schedules (id, workspace_id, workflow_id, workflow_version_id, cron_expression, timezone, next_run_at, enabled, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO schedules (id, workspace_id, workflow_id, workflow_version_id, cron_expression, timezone, next_run_at, enabled, origin, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?)`
     ).run(
       id,
       wsId,

@@ -153,7 +153,7 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
 
           <div className="mt-8 grid grid-cols-2 gap-4 border-t border-white/15 pt-6 text-xs text-slate-300">
             <div>
-              <p className="font-semibold text-white">35+ Executable Nodes</p>
+              <p className="font-semibold text-white">40+ Executable Nodes</p>
               <p className="mt-1">Triggers, HTTP, Branching, Loops & 20 Transforms</p>
             </div>
             <div>

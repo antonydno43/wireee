@@ -15,14 +15,12 @@ import {
 import { WORKFLOW_TEMPLATES } from '../../core/templates';
 import type { ConnectionRecord, WorkflowTemplate } from '../../core/types';
 import { apiFetch } from '../../lib/api';
-import { useRouter } from '../../lib/router';
-import { useAppStore } from '../../stores/useAppStore';
+import { useCreateWorkflowFromTemplate } from '../../hooks/useCreateWorkflowFromTemplate';
 import { AppShell } from '../../components/layout/AppShell';
 import { TemplatePreviewModal } from './TemplatePreviewModal';
 
 export function TemplatesPage() {
-  const { navigate } = useRouter();
-  const { addToast } = useAppStore();
+  const createFromTemplate = useCreateWorkflowFromTemplate();
   const [selectedTag, setSelectedTag] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [connections, setConnections] = useState<ConnectionRecord[]>([]);
@@ -54,31 +52,13 @@ export function TemplatesPage() {
   );
 
   const handleUseTemplate = async (tplId: string) => {
-    const tpl = WORKFLOW_TEMPLATES.find((t) => t.id === tplId);
-    if (!tpl) return;
+    if (!WORKFLOW_TEMPLATES.some((t) => t.id === tplId)) return;
     setCreatingId(tplId);
-    try {
-      const res = await apiFetch<{ id: string }>('/api/workflows', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: tpl.name,
-          description: tpl.description,
-          tags: tpl.tags,
-          graph: tpl.graph,
-        }),
-      });
-      addToast({ type: 'success', title: 'Workflow created from template' });
+    const createdId = await createFromTemplate(tplId);
+    if (createdId) {
       setPreviewTemplate(null);
-      navigate(`/workflows/${res.id}/editor`);
-    } catch (err) {
-      addToast({
-        type: 'error',
-        title: 'Failed to use template',
-        message: err instanceof Error ? err.message : '',
-      });
-    } finally {
-      setCreatingId(null);
     }
+    setCreatingId(null);
   };
 
   return (

@@ -363,6 +363,9 @@ export function SchedulesPage() {
                       </button>
                       <p className="text-[11px] text-slate-500">
                         Workflow status: {s.workflow_status || 'draft'}
+                        {s.origin !== 'manual' && (
+                          <> · <span className="text-[#2563EB] dark:text-[#60A5FA]">managed by Schedule Trigger node</span></>
+                        )}
                       </p>
                     </td>
                     <td className="py-3 px-4 font-mono text-xs tabular-nums">{s.cron_expression}</td>
@@ -385,32 +388,41 @@ export function SchedulesPage() {
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => toggleSchedule(s)}
-                          aria-label={s.enabled ? 'Pause schedule' : 'Enable schedule'}
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] text-slate-600 dark:text-slate-300"
+                      {s.origin !== 'manual' ? (
+                        <span
+                          className="text-[11px] text-slate-400 dark:text-slate-500"
+                          title="This schedule is owned by the workflow's Schedule Trigger node. Pause the workflow or edit the trigger in the workflow editor."
                         >
-                          {s.enabled ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(s)}
-                          aria-label="Edit schedule"
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] text-slate-600 dark:text-slate-300"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(s)}
-                          aria-label="Delete schedule"
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:text-rose-600 text-slate-600 dark:text-slate-300"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                          Edit in workflow editor
+                        </span>
+                      ) : (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleSchedule(s)}
+                            aria-label={s.enabled ? 'Pause schedule' : 'Enable schedule'}
+                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] text-slate-600 dark:text-slate-300"
+                          >
+                            {s.enabled ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(s)}
+                            aria-label="Edit schedule"
+                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] text-slate-600 dark:text-slate-300"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(s)}
+                            aria-label="Delete schedule"
+                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:text-rose-600 text-slate-600 dark:text-slate-300"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

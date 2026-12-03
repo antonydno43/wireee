@@ -1,31 +1,113 @@
--- Flow Studio — Initial PostgreSQL & Supabase Migration
--- Apply manually in Supabase SQL Editor or via Supabase CLI (`supabase db push`).
--- Enforces strict single-owner personal workspace isolation via Row Level Security (RLS).
+-- ============================================================================
+-- Wireee / Flow Studio — Initial PostgreSQL & Supabase Migration (consolidated)
+-- ============================================================================
+-- SUPERSEDES the former 0001–0005 files. None of the old migrations were ever
+-- applied anywhere, so they were consolidated into this single, idempotent
+-- baseline instead of stacking corrections on a wrong foundation.
+--
+-- WHAT CHANGED vs. THE OLD 0001–0005, AND WHY
+-- --------------------------------------------
+-- 1. The old migrations assumed Supabase Auth (a `profiles` table keyed to
+--    `auth.users`, a `handle_new_user()` trigger, and RLS policies keyed to
+--    `auth.uid()`). The application does NOT use Supabase Auth: it implements
+--    its own session auth (scrypt password hashing, SHA-256-hashed session
+--    tokens, `fs_live_` API keys) stored in `users` / `sessions` /
+--    `password_resets`. Those tables now exist here, `profiles` is gone, and
+--    the trigger is gone.
+-- 2. RLS is keyed to the application's own identity instead of `auth.uid()`:
+--    a least-privilege `app_backend` role + `SET LOCAL app.user_id` per
+--    transaction (the standard multi-tenant GUC pattern for pooled
+--    connections at very large scale). PostgREST roles (anon / authenticated)
+--    are fully locked out: zero policies for them, all grants revoked.
+-- 3. Columns the app actually reads/writes but the old migrations missed:
+--    `users.email_verified`, `users.avatar_url`, and (new in this revision)
+--    `schedules.origin` — 'graph' rows are rebuilt by workflow saves while
+--    'manual' rows are user-owned and survive graph re-syncs.
+-- 4. `webhook_deliveries.execution_id` now has a real FK (ON DELETE SET NULL);
+--    the old file left it a bare UUID.
+-- 5. Scale hardening for 10⁹+ workflow rows:
+--    - BIGINT counters/durations (usage_records, execution durations) so they
+--      can never overflow 32-bit INTEGER.
+--    - Hot-path partial indexes: the dispatcher scan (`schedules` WHERE
+--      enabled) and the waiting-execution resume scan (`executions` WHERE
+--      status='waiting') index only the tiny hot subset of a billion-row table.
+--    - Full composite indexes for every query the API issues (workspace +
+--      created_at, workflow + created_at, workspace + status + created_at,
+--      webhook deliveries per endpoint, sessions per user, ...).
+--    - UNIQUE constraints doing real work: idempotent dispatch claims
+--      (`execution_key`), one workspace per owner, one folder name per
+--      workspace, one version number per workflow, one key/token hash.
+--
+-- CONNECTION CONTRACT (read this before deploying)
+-- -------------------------------------------------
+-- The backend must connect with a login role that has `app_backend` granted:
+--     CREATE ROLE wireee_app LOGIN PASSWORD '...';
+--     GRANT app_backend TO wireee_app;
+-- Per request/transaction it must:
+--   1. Resolve the caller identity with the SECURITY DEFINER helpers below
+--      (authenticate_session / authenticate_api_key / get_login_user /
+--      get_password_reset) — these are the ONLY privileged reads in the model.
+--   2. `SET LOCAL app.user_id = '<uuid>'` inside the transaction.
+-- Every policy then scopes rows to that user's workspaces. Unset/malformed
+-- `app.user_id` fails CLOSED (NULL predicate → zero rows).
+--
+-- NOTE ON THE TABLE OWNER: connecting as the table owner (e.g. Supabase's
+-- `postgres` role) bypasses RLS by PostgreSQL design. The lockdown below is
+-- what protects the PostgREST surface (anon / authenticated) and any
+-- least-privilege app role. Do not connect the application as `postgres`
+-- if you want the policies enforced.
+-- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- 1. Profiles
-CREATE TABLE IF NOT EXISTS public.profiles (
-  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+-- ============================================================================
+-- 01. USERS & SESSION AUTH (application-managed; replaces old profiles model)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   email TEXT NOT NULL UNIQUE,
   full_name TEXT NOT NULL DEFAULT '',
+  password_hash TEXT NOT NULL,                -- scrypt "salt:hex", verified in the app
   avatar_url TEXT,
+  email_verified BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 2. Personal Workspaces (strictly 1 workspace per owner; no teams/members)
+CREATE TABLE IF NOT EXISTS public.sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,            -- SHA-256 of the raw session token
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.password_resets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,            -- SHA-256 of the raw reset token
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ============================================================================
+-- 02. WORKSPACES (strictly one personal workspace per owner; no teams)
+-- ============================================================================
+
 CREATE TABLE IF NOT EXISTS public.workspaces (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  owner_user_id UUID NOT NULL UNIQUE REFERENCES public.profiles(id) ON DELETE CASCADE,
+  owner_user_id UUID NOT NULL UNIQUE REFERENCES public.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL DEFAULT 'Personal Workspace',
   timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
-  default_retention_days INTEGER NOT NULL DEFAULT 30,
+  default_retention_days INTEGER NOT NULL DEFAULT 30 CHECK (default_retention_days >= 1),
+  guided_tour_completed BOOLEAN NOT NULL DEFAULT false,       -- was 0002
+  guided_tour_completed_at TIMESTAMPTZ,                       -- was 0002
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 3. Workflow Folders
 CREATE TABLE IF NOT EXISTS public.workflow_folders (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
@@ -34,7 +116,10 @@ CREATE TABLE IF NOT EXISTS public.workflow_folders (
   UNIQUE (workspace_id, name)
 );
 
--- 4. Workflows
+-- ============================================================================
+-- 03. WORKFLOWS & IMMUTABLE VERSIONS
+-- ============================================================================
+
 CREATE TABLE IF NOT EXISTS public.workflows (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
@@ -43,13 +128,16 @@ CREATE TABLE IF NOT EXISTS public.workflows (
   description TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active', 'inactive', 'archived')),
   is_favorite BOOLEAN NOT NULL DEFAULT false,
+  tags JSONB NOT NULL DEFAULT '[]'::jsonb,                    -- was 0003
+  -- Deliberately bare UUIDs (no FK): versions cascade from workflow deletes,
+  -- and a circular FK workflows <-> workflow_versions would make cascade
+  -- ordering ambiguous. Integrity is maintained by the application layer.
   current_draft_version_id UUID,
   published_version_id UUID,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 5. Immutable Workflow Versions
 CREATE TABLE IF NOT EXISTS public.workflow_versions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workflow_id UUID NOT NULL REFERENCES public.workflows(id) ON DELETE CASCADE,
@@ -57,12 +145,16 @@ CREATE TABLE IF NOT EXISTS public.workflow_versions (
   version_number INTEGER NOT NULL CHECK (version_number > 0),
   graph_definition JSONB NOT NULL,
   validation_result JSONB NOT NULL DEFAULT '{"valid": true, "errors": [], "warnings": []}'::jsonb,
+  snapshot_label TEXT NOT NULL DEFAULT '',                    -- was 0003
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   published_at TIMESTAMPTZ,
   UNIQUE (workflow_id, version_number)
 );
 
--- 6. Encrypted Connections Vault
+-- ============================================================================
+-- 04. ENCRYPTED CONNECTIONS VAULT (AES-256-GCM ciphertext only, never plaintext)
+-- ============================================================================
+
 CREATE TABLE IF NOT EXISTS public.connections (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
@@ -79,7 +171,10 @@ CREATE TABLE IF NOT EXISTS public.connections (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 7. Schedules & Atomic Dispatch Claims (for cronjob.org centralized dispatcher)
+-- ============================================================================
+-- 05. SCHEDULES & ATOMIC DISPATCH CLAIMS (cronjob.org-style pull dispatcher)
+-- ============================================================================
+
 CREATE TABLE IF NOT EXISTS public.schedules (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
@@ -92,39 +187,40 @@ CREATE TABLE IF NOT EXISTS public.schedules (
   start_date TIMESTAMPTZ,
   end_date TIMESTAMPTZ,
   enabled BOOLEAN NOT NULL DEFAULT true,
+  -- 'graph' schedules are owned by schedule_trigger nodes and rebuilt on every
+  -- workflow save/publish; 'manual' schedules are created by the user in the
+  -- Schedules page and MUST survive graph re-syncs.
+  origin TEXT NOT NULL DEFAULT 'graph' CHECK (origin IN ('graph', 'manual')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS public.schedule_dispatch_claims (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   schedule_id UUID NOT NULL REFERENCES public.schedules(id) ON DELETE CASCADE,
+  -- "scheduleId:slotIso" — the UNIQUE constraint makes external cron dispatch
+  -- idempotent: concurrent dispatchers cannot double-fire the same slot.
   execution_key TEXT NOT NULL UNIQUE,
   claimed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 8. Webhook Endpoints & Deliveries
+-- ============================================================================
+-- 06. WEBHOOK ENDPOINTS (deliveries are defined after executions, which they reference)
+-- ============================================================================
+
 CREATE TABLE IF NOT EXISTS public.webhook_endpoints (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
   workflow_id UUID NOT NULL REFERENCES public.workflows(id) ON DELETE CASCADE,
-  public_identifier TEXT NOT NULL UNIQUE,
+  public_identifier TEXT NOT NULL UNIQUE,     -- hot public-ingress lookup key
   encrypted_signing_secret TEXT NOT NULL,
   enabled BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS public.webhook_deliveries (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  webhook_endpoint_id UUID NOT NULL REFERENCES public.webhook_endpoints(id) ON DELETE CASCADE,
-  workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
-  execution_id UUID,
-  method TEXT NOT NULL,
-  status_code INTEGER NOT NULL,
-  request_headers JSONB NOT NULL DEFAULT '{}'::jsonb,
-  received_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+-- ============================================================================
+-- 07. EXECUTIONS, STEPS & EVENTS
+-- ============================================================================
 
--- 9. Executions, Steps & Events
 CREATE TABLE IF NOT EXISTS public.executions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
@@ -136,7 +232,7 @@ CREATE TABLE IF NOT EXISTS public.executions (
     CHECK (status IN ('queued', 'running', 'waiting', 'succeeded', 'failed', 'cancelled', 'timed_out')),
   started_at TIMESTAMPTZ,
   finished_at TIMESTAMPTZ,
-  duration_ms INTEGER,
+  duration_ms BIGINT,                          -- BIGINT: safe for multi-day executions
   resume_at TIMESTAMPTZ,
   checkpoint_state JSONB,
   error JSONB,
@@ -156,7 +252,7 @@ CREATE TABLE IF NOT EXISTS public.execution_steps (
   attempt_number INTEGER NOT NULL DEFAULT 1,
   started_at TIMESTAMPTZ,
   finished_at TIMESTAMPTZ,
-  duration_ms INTEGER,
+  duration_ms BIGINT,
   error JSONB
 );
 
@@ -172,7 +268,22 @@ CREATE TABLE IF NOT EXISTS public.execution_events (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 10. Workspace Files Metadata (Supabase Storage references)
+-- Defined after executions because of the execution_id FK
+CREATE TABLE IF NOT EXISTS public.webhook_deliveries (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  webhook_endpoint_id UUID NOT NULL REFERENCES public.webhook_endpoints(id) ON DELETE CASCADE,
+  workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
+  execution_id UUID REFERENCES public.executions(id) ON DELETE SET NULL,
+  method TEXT NOT NULL,
+  status_code INTEGER NOT NULL,
+  request_headers JSONB NOT NULL DEFAULT '{}'::jsonb,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ============================================================================
+-- 08. WORKSPACE FILES METADATA (file bytes live in local disk / object storage)
+-- ============================================================================
+
 CREATE TABLE IF NOT EXISTS public.workspace_files (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
@@ -185,7 +296,10 @@ CREATE TABLE IF NOT EXISTS public.workspace_files (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 11. Notifications & Preferences
+-- ============================================================================
+-- 09. NOTIFICATIONS
+-- ============================================================================
+
 CREATE TABLE IF NOT EXISTS public.notification_preferences (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
@@ -207,14 +321,17 @@ CREATE TABLE IF NOT EXISTS public.notification_deliveries (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 12. Usage & Billing Subscriptions (Razorpay)
+-- ============================================================================
+-- 10. USAGE & BILLING (Razorpay)
+-- ============================================================================
+
 CREATE TABLE IF NOT EXISTS public.usage_records (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
   billing_period_start TIMESTAMPTZ NOT NULL,
   billing_period_end TIMESTAMPTZ NOT NULL,
-  execution_count INTEGER NOT NULL DEFAULT 0,
-  node_operation_count INTEGER NOT NULL DEFAULT 0,
+  execution_count BIGINT NOT NULL DEFAULT 0,   -- BIGINT: monthly counters at scale
+  node_operation_count BIGINT NOT NULL DEFAULT 0,
   storage_bytes BIGINT NOT NULL DEFAULT 0,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (workspace_id, billing_period_start)
@@ -227,20 +344,24 @@ CREATE TABLE IF NOT EXISTS public.billing_subscriptions (
   customer_reference TEXT,
   subscription_reference TEXT,
   plan_id TEXT NOT NULL DEFAULT 'free' CHECK (plan_id IN ('free', 'starter', 'pro')),
-  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'authenticated', 'pending', 'halted', 'cancelled', 'expired')),
+  status TEXT NOT NULL DEFAULT 'active'
+    CHECK (status IN ('active', 'authenticated', 'pending', 'halted', 'cancelled', 'expired')),
   current_period_start TIMESTAMPTZ NOT NULL DEFAULT now(),
   current_period_end TIMESTAMPTZ NOT NULL DEFAULT (now() + INTERVAL '30 days'),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 13. API Keys, OAuth States & Audit Logs
+-- ============================================================================
+-- 11. API KEYS, OAUTH STATES & AUDIT LOGS
+-- ============================================================================
+
 CREATE TABLE IF NOT EXISTS public.api_keys (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   key_prefix TEXT NOT NULL,
-  key_hash TEXT NOT NULL UNIQUE,
+  key_hash TEXT NOT NULL UNIQUE,              -- SHA-256 of the raw fs_live_ key
   last_used_at TIMESTAMPTZ,
   revoked_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -258,7 +379,7 @@ CREATE TABLE IF NOT EXISTS public.oauth_states (
 CREATE TABLE IF NOT EXISTS public.audit_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
-  actor_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  actor_user_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
   action TEXT NOT NULL,
   resource_type TEXT NOT NULL,
   resource_id TEXT,
@@ -266,19 +387,69 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Indexes
+-- ============================================================================
+-- 12. INDEXES (every query the API actually issues; hot paths use PARTIAL
+--     indexes so billion-row tables only index their tiny hot subsets)
+-- ============================================================================
+
+-- Workflows
 CREATE INDEX IF NOT EXISTS idx_workflows_workspace ON public.workflows(workspace_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_workflows_folder ON public.workflows(folder_id) WHERE folder_id IS NOT NULL;
+-- Server-side tag filtering (currently client-side per workspace; GIN is ready
+-- when the list API moves `tags @> '["x"]'` into SQL at scale).
+CREATE INDEX IF NOT EXISTS idx_workflows_tags ON public.workflows USING gin(tags);
+
+-- Versions
 CREATE INDEX IF NOT EXISTS idx_versions_workflow ON public.workflow_versions(workflow_id, version_number DESC);
+
+-- Connections
 CREATE INDEX IF NOT EXISTS idx_connections_workspace ON public.connections(workspace_id, provider);
-CREATE INDEX IF NOT EXISTS idx_schedules_due ON public.schedules(enabled, next_run_at);
+
+-- Schedules: the dispatcher hot path only scans ENABLED rows due next — a
+-- partial index keeps it O(due schedules), not O(all schedules).
+CREATE INDEX IF NOT EXISTS idx_schedules_due ON public.schedules(next_run_at) WHERE enabled;
+CREATE INDEX IF NOT EXISTS idx_schedules_workspace ON public.schedules(workspace_id, created_at DESC);
+
+-- Executions: list / per-workflow / status-filtered stats / waiting-resume
 CREATE INDEX IF NOT EXISTS idx_executions_workspace ON public.executions(workspace_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_executions_waiting ON public.executions(status, resume_at);
+CREATE INDEX IF NOT EXISTS idx_executions_workflow_created ON public.executions(workflow_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_executions_ws_status_created ON public.executions(workspace_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_executions_waiting ON public.executions(resume_at)
+  WHERE status = 'waiting' AND resume_at IS NOT NULL;
+
+-- Steps & events
 CREATE INDEX IF NOT EXISTS idx_execution_steps_exec ON public.execution_steps(execution_id);
 CREATE INDEX IF NOT EXISTS idx_execution_events_exec ON public.execution_events(execution_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_execution_events_ws_created ON public.execution_events(workspace_id, created_at DESC);
+
+-- Webhooks: deliveries "last 10 per endpoint" lookup
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_endpoint ON public.webhook_deliveries(webhook_endpoint_id, received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_webhook_endpoints_ws_enabled ON public.webhook_endpoints(workspace_id, enabled);
+
+-- Auth & keys
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON public.sessions(user_id);            -- kill-all-sessions on password reset
+CREATE INDEX IF NOT EXISTS idx_api_keys_workspace ON public.api_keys(workspace_id);  -- key management list
+
+-- Audit
 CREATE INDEX IF NOT EXISTS idx_audit_logs_workspace ON public.audit_logs(workspace_id, created_at DESC);
 
--- Enable Row Level Security across all tables
-ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+-- ============================================================================
+-- 13. ROW LEVEL SECURITY — deny-by-default, application-identity scoped
+-- ============================================================================
+-- Model:
+--   * RLS ENABLED on every table. No policies exist for anon/authenticated and
+--     all their table grants are revoked below → PostgREST sees nothing.
+--   * A least-privilege `app_backend` role holds the policies. The backend
+--     sets `app.user_id` per transaction; policies scope every row to the
+--     workspaces owned by that user.
+--   * The only privileged reads are the SECURITY DEFINER bootstrap functions
+--     in section 14 (session/API-key/password verification), granted ONLY to
+--     app_backend.
+-- ============================================================================
+
+ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.password_resets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.workspaces ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.workflow_folders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.workflows ENABLE ROW LEVEL SECURITY;
@@ -300,130 +471,238 @@ ALTER TABLE public.api_keys ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.oauth_states ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
--- Helper expression: owned workspace check
-CREATE OR REPLACE FUNCTION public.is_workspace_owner(ws_id UUID)
-RETURNS BOOLEAN
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM public.workspaces w
-    WHERE w.id = ws_id AND w.owner_user_id = auth.uid()
-  );
-$$;
-
--- RLS Policies
-CREATE POLICY "profiles_owner_only" ON public.profiles
-  FOR ALL USING (id = auth.uid()) WITH CHECK (id = auth.uid());
-
-CREATE POLICY "workspaces_owner_only" ON public.workspaces
-  FOR ALL USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
-
-CREATE POLICY "folders_workspace_owner" ON public.workflow_folders
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "workflows_workspace_owner" ON public.workflows
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "versions_workspace_owner" ON public.workflow_versions
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "connections_workspace_owner" ON public.connections
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "schedules_workspace_owner" ON public.schedules
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "webhook_endpoints_workspace_owner" ON public.webhook_endpoints
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "webhook_deliveries_workspace_owner" ON public.webhook_deliveries
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "executions_workspace_owner" ON public.executions
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "execution_steps_workspace_owner" ON public.execution_steps
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "execution_events_workspace_owner" ON public.execution_events
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "workspace_files_owner" ON public.workspace_files
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "notification_prefs_owner" ON public.notification_preferences
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "notification_deliveries_owner" ON public.notification_deliveries
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "usage_records_owner" ON public.usage_records
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "billing_subscriptions_owner" ON public.billing_subscriptions
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "api_keys_owner" ON public.api_keys
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "oauth_states_owner" ON public.oauth_states
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
-CREATE POLICY "audit_logs_owner" ON public.audit_logs
-  FOR ALL USING (public.is_workspace_owner(workspace_id)) WITH CHECK (public.is_workspace_owner(workspace_id));
-
--- Automatic Profile + Personal Workspace Initialization on Auth Signup
-CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-DECLARE
-  new_ws_id UUID;
+-- The application role. Created here (before the policies, which reference it)
+-- as NOLOGIN; the backend connects with its own login role granted app_backend:
+--     CREATE ROLE wireee_app LOGIN PASSWORD '...';
+--     GRANT app_backend TO wireee_app;
+DO $$
 BEGIN
-  INSERT INTO public.profiles (id, email, full_name)
-  VALUES (
-    NEW.id,
-    NEW.email,
-    COALESCE(NEW.raw_user_meta_data->>'full_name', split_part(NEW.email, '@', 1))
-  )
-  ON CONFLICT (id) DO NOTHING;
-
-  INSERT INTO public.workspaces (owner_user_id, name, timezone)
-  VALUES (
-    NEW.id,
-    COALESCE(NEW.raw_user_meta_data->>'full_name', split_part(NEW.email, '@', 1)) || '''s Workspace',
-    'Asia/Kolkata'
-  )
-  ON CONFLICT (owner_user_id) DO NOTHING
-  RETURNING id INTO new_ws_id;
-
-  IF new_ws_id IS NOT NULL THEN
-    INSERT INTO public.billing_subscriptions (workspace_id, plan_id, status)
-    VALUES (new_ws_id, 'free', 'active');
-
-    INSERT INTO public.notification_preferences (workspace_id, notification_type, enabled)
-    VALUES
-      (new_ws_id, 'execution_failed', true),
-      (new_ws_id, 'execution_succeeded', false),
-      (new_ws_id, 'integration_auth_expired', true),
-      (new_ws_id, 'usage_limit_reached', true),
-      (new_ws_id, 'billing_status_changed', true);
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_backend') THEN
+    CREATE ROLE app_backend NOLOGIN;
   END IF;
+END $$;
 
-  RETURN NEW;
-END;
+-- Current application user, asserted by the backend via
+-- `SET LOCAL app.user_id = '<uuid>'`. Returns NULL when unset → every policy
+-- below fails closed. STABLE + PARALLEL SAFE so planners can optimize.
+CREATE OR REPLACE FUNCTION public.app_user_id()
+RETURNS UUID
+LANGUAGE sql STABLE PARALLEL SAFE
+AS $$
+  SELECT NULLIF(current_setting('app.user_id', true), '')::uuid
 $$;
 
-DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
-CREATE TRIGGER on_auth_user_created
-  AFTER INSERT ON auth.users
-  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+-- Self-scoped identity tables
+CREATE POLICY users_app ON public.users TO app_backend
+  FOR ALL USING (id = public.app_user_id()) WITH CHECK (id = public.app_user_id());
 
--- Private Storage Bucket Setup (run in Supabase SQL editor)
-INSERT INTO storage.buckets (id, name, public)
-VALUES ('workspace-files', 'workspace-files', false)
-ON CONFLICT (id) DO NOTHING;
+CREATE POLICY sessions_app ON public.sessions TO app_backend
+  FOR ALL USING (user_id = public.app_user_id()) WITH CHECK (user_id = public.app_user_id());
+
+CREATE POLICY password_resets_app ON public.password_resets TO app_backend
+  FOR ALL USING (user_id = public.app_user_id()) WITH CHECK (user_id = public.app_user_id());
+
+CREATE POLICY workspaces_app ON public.workspaces TO app_backend
+  FOR ALL
+  USING (owner_user_id = public.app_user_id())
+  WITH CHECK (owner_user_id = public.app_user_id());
+
+-- Workspace-scoped data tables. The uncorrelated IN-subquery is planned as an
+-- InitPlan (evaluated once per statement, not per row) and is additionally
+-- scoped by RLS on workspaces itself — two independent barriers.
+CREATE POLICY workflow_folders_app ON public.workflow_folders TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY workflows_app ON public.workflows TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY workflow_versions_app ON public.workflow_versions TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY connections_app ON public.connections TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY schedules_app ON public.schedules TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY webhook_endpoints_app ON public.webhook_endpoints TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY webhook_deliveries_app ON public.webhook_deliveries TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY executions_app ON public.executions TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY execution_steps_app ON public.execution_steps TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY execution_events_app ON public.execution_events TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY workspace_files_app ON public.workspace_files TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY notification_preferences_app ON public.notification_preferences TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY notification_deliveries_app ON public.notification_deliveries TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY usage_records_app ON public.usage_records TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY billing_subscriptions_app ON public.billing_subscriptions TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY api_keys_app ON public.api_keys TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY oauth_states_app ON public.oauth_states TO app_backend
+  FOR ALL
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+-- Least privilege: the app only ever INSERTs audit logs (no reads/updates).
+CREATE POLICY audit_logs_insert_app ON public.audit_logs TO app_backend
+  FOR INSERT
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+-- Least privilege: claims are write-once (INSERT) and pruned (DELETE);
+-- the dispatcher never SELECTs or UPDATEs them.
+CREATE POLICY dispatch_claims_insert_app ON public.schedule_dispatch_claims TO app_backend
+  FOR INSERT
+  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+CREATE POLICY dispatch_claims_delete_app ON public.schedule_dispatch_claims TO app_backend
+  FOR DELETE
+  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+
+-- ============================================================================
+-- 14. AUTHENTICATION BOOTSTRAP (SECURITY DEFINER) — the ONLY privileged reads
+-- ============================================================================
+-- Pre-auth lookups cannot be RLS-scoped (the caller's identity is what we are
+-- still determining), so they go through these fixed-definition functions
+-- instead of raw table access. REVOKE from PUBLIC/anon/authenticated; EXECUTE
+-- granted ONLY to app_backend.
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.authenticate_session(p_token_hash text)
+RETURNS TABLE (user_id uuid, email text, full_name text, workspace_id uuid, workspace_name text, workspace_timezone text, expires_at timestamptz)
+LANGUAGE sql SECURITY DEFINER STABLE SET search_path = public
+AS $$
+  SELECT u.id, u.email, u.full_name, w.id, w.name, w.timezone, s.expires_at
+  FROM public.sessions s
+  JOIN public.users u ON u.id = s.user_id
+  JOIN public.workspaces w ON w.owner_user_id = u.id
+  WHERE s.token_hash = p_token_hash;
+$$;
+
+CREATE OR REPLACE FUNCTION public.authenticate_api_key(p_key_hash text)
+RETURNS TABLE (key_id uuid, user_id uuid, email text, full_name text, workspace_id uuid, workspace_name text, workspace_timezone text)
+LANGUAGE sql SECURITY DEFINER STABLE SET search_path = public
+AS $$
+  SELECT k.id, u.id, u.email, u.full_name, w.id, w.name, w.timezone
+  FROM public.api_keys k
+  JOIN public.workspaces w ON w.id = k.workspace_id
+  JOIN public.users u ON u.id = w.owner_user_id
+  WHERE k.key_hash = p_key_hash AND k.revoked_at IS NULL;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_login_user(p_email text)
+RETURNS TABLE (id uuid, email text, full_name text, password_hash text)
+LANGUAGE sql SECURITY DEFINER STABLE SET search_path = public
+AS $$
+  SELECT u.id, u.email, u.full_name, u.password_hash
+  FROM public.users u
+  WHERE u.email = lower(p_email);
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_password_reset(p_token_hash text)
+RETURNS TABLE (id uuid, user_id uuid, expires_at timestamptz, used_at timestamptz)
+LANGUAGE sql SECURITY DEFINER STABLE SET search_path = public
+AS $$
+  SELECT r.id, r.user_id, r.expires_at, r.used_at
+  FROM public.password_resets r
+  WHERE r.token_hash = p_token_hash;
+$$;
+
+REVOKE ALL ON FUNCTION public.app_user_id() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.authenticate_session(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.authenticate_api_key(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_login_user(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_password_reset(text) FROM PUBLIC;
+
+-- ============================================================================
+-- 15. GRANTS & POSTGREST LOCKDOWN
+-- ============================================================================
+
+GRANT USAGE ON SCHEMA public TO app_backend;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_backend;
+GRANT EXECUTE ON FUNCTION public.app_user_id() TO app_backend;
+GRANT EXECUTE ON FUNCTION public.authenticate_session(text) TO app_backend;
+GRANT EXECUTE ON FUNCTION public.authenticate_api_key(text) TO app_backend;
+GRANT EXECUTE ON FUNCTION public.get_login_user(text) TO app_backend;
+GRANT EXECUTE ON FUNCTION public.get_password_reset(text) TO app_backend;
+
+-- Fully lock the auto-provisioned PostgREST roles out of every table and
+-- function. On a plain PostgreSQL instance (no anon/authenticated roles) this
+-- is skipped. Combined with "no policies for those roles", PostgREST cannot
+-- read, write, or even describe the data — defence in depth on top of RLS.
+DO $$
+BEGIN
+  REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
+  REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM anon, authenticated;
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    REVOKE ALL ON TABLES FROM anon, authenticated;
+EXCEPTION WHEN undefined_object OR others THEN
+  RAISE NOTICE 'PostgREST role lockdown skipped (non-Supabase deployment): %', SQLERRM;
+END $$;
+
+-- ============================================================================
+-- 16. STORAGE BUCKET (optional, for a future Supabase-Storage port)
+-- ============================================================================
+-- The current application stores file bytes on local disk under
+-- `.data/workspace-files/<workspace>/` with metadata in workspace_files. This
+-- private bucket is pre-provisioned for the storage-backend port; it has no
+-- public policies because PostgREST access is fully revoked above.
+DO $$
+BEGIN
+  INSERT INTO storage.buckets (id, name, public)
+  VALUES ('workspace-files', 'workspace-files', false)
+  ON CONFLICT (id) DO NOTHING;
+EXCEPTION WHEN others THEN
+  RAISE NOTICE 'Storage bucket provisioning skipped (no Supabase storage schema): %', SQLERRM;
+END $$;

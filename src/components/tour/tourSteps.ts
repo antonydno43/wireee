@@ -61,7 +61,7 @@ export const GUIDED_TOUR_STEPS: GuidedTourStep[] = [
     routeGroup: 'editor',
     title: 'Node Catalog',
     description:
-      'Browse 37 triggers, HTTP actions, branching controls, data transforms, and integrations. Drag or click any node to place it on the canvas.',
+      'Browse 40+ triggers, HTTP actions, branching controls, data transforms, and integrations. Drag or click any node to place it on the canvas.',
     targetSelector: '[data-tour="editor-catalog"]',
     mobileFallbackSelector: '[data-tour="editor-catalog-toggle"]',
     preferredPlacement: 'right',

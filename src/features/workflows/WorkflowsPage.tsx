@@ -35,6 +35,7 @@ import {
   normalizeWorkflowTags,
 } from '../../core/workflow-filters';
 import { apiFetch } from '../../lib/api';
+import { downloadJsonFile as downloadJsonBlob } from '../../lib/download';
 import { useRouter } from '../../lib/router';
 import { useAppStore } from '../../stores/useAppStore';
 import { AppShell } from '../../components/layout/AppShell';
@@ -62,6 +63,15 @@ export function WorkflowsPage() {
   const [sortBy, setSortBy] = useState<'updated' | 'name'>('updated');
 
   const [createModalOpen, setCreateModalOpen] = useState(() => new URLSearchParams(search).get('new') === '1');
+
+  // Keep the create modal in sync with ?new=1 while already mounted — the
+  // header "New Workflow" button and the command palette navigate to
+  // /workflows?new=1 even when this page is the current route.
+  useEffect(() => {
+    if (new URLSearchParams(search).get('new') === '1') {
+      setCreateModalOpen(true);
+    }
+  }, [search]);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newFolderId, setNewFolderId] = useState('');
@@ -349,15 +359,7 @@ export function WorkflowsPage() {
     }
   };
 
-  const downloadJsonFile = (payload: unknown, filename: string) => {
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const downloadJsonFile = (payload: unknown, filename: string) => downloadJsonBlob(payload, filename);
 
   const handleExport = async (wf: WorkflowRecord) => {
     try {

@@ -54,6 +54,7 @@ import type {
   WorkflowVersionRecord,
 } from '../../core/types';
 import { apiFetch } from '../../lib/api';
+import { downloadJsonFile as downloadJsonBlob } from '../../lib/download';
 import { useRouter } from '../../lib/router';
 import { useAppStore } from '../../stores/useAppStore';
 import { useEditorStore } from '../../stores/useEditorStore';
@@ -595,13 +596,10 @@ function EditorInner({ workflowId }: { workflowId: string }) {
 
   const handleExport = async () => {
     const payload = await apiFetch<Record<string, unknown>>(`/api/workflows/${workflowId}/export`);
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${workflowName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.flowstudio.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadJsonBlob(
+      payload,
+      `${workflowName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.flowstudio.json`
+    );
   };
 
   const handleCreateSnapshot = async (label: string) => {
@@ -1017,7 +1015,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
                   type="search"
                   value={nodeSearch}
                   onChange={(e) => setNodeSearch(e.target.value)}
-                  placeholder="Search 37 nodes..."
+                  placeholder="Search 43 nodes..."
                   aria-label="Search node catalog"
                   className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222E40]"
                 />

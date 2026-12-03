@@ -30,7 +30,9 @@ async function startServer() {
     });
     app.use(vite.middlewares);
 
-    app.use('/{*splat}', async (req, res, next) => {
+    // SPA fallback for client-side routes ('*' is the Express 4 catch-all;
+    // Express 5 / path-to-regexp 8 would use '/{*splat}' instead)
+    app.get('*', async (req, res, next) => {
       if (req.originalUrl.startsWith('/api/')) return next();
       try {
         const htmlPath = path.resolve(process.cwd(), 'index.html');
@@ -44,7 +46,9 @@ async function startServer() {
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
-    app.use('/{*splat}', (req, res, next) => {
+    // SPA fallback for client-side routes ('*' is the Express 4 catch-all;
+    // Express 5 / path-to-regexp 8 would use '/{*splat}' instead)
+    app.get('*', (req, res, next) => {
       if (req.originalUrl.startsWith('/api/')) return next();
       res.sendFile(path.join(distDir, 'index.html'));
     });

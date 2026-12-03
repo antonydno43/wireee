@@ -1,5 +1,4 @@
 import type { NextFunction, Request, Response } from 'express';
-import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { hashApiKey } from '../security/crypto';
 
@@ -21,10 +20,6 @@ declare global {
 }
 
 export const SESSION_COOKIE_NAME = 'flowstudio_session';
-
-export function hashSessionToken(token: string): string {
-  return crypto.createHash('sha256').update(token).digest('hex');
-}
 
 function isHttpsRequest(req?: Request): boolean {
   if (!req) return process.env.NODE_ENV === 'production';
@@ -99,7 +94,7 @@ export function resolveAuthFromRequest(
     };
   }
 
-  const tokenHash = hashSessionToken(rawToken);
+  const tokenHash = hashApiKey(rawToken);
   const row = db
     .prepare(
       `SELECT s.expires_at, u.id AS user_id, u.email, u.full_name, w.id AS workspace_id, w.name AS workspace_name, w.timezone

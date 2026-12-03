@@ -11,7 +11,8 @@ export async function sendWorkspaceNotification(
       | 'execution_succeeded'
       | 'integration_auth_expired'
       | 'usage_limit_reached'
-      | 'billing_status_changed';
+      | 'billing_status_changed'
+      | 'password_reset';
     subject: string;
     htmlBody: string;
     textBody: string;

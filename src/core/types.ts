@@ -278,6 +278,9 @@ export interface ScheduleRecord {
   next_run_at: string | null;
   last_run_at: string | null;
   enabled: boolean;
+  /** 'graph' schedules are owned by schedule_trigger nodes and rebuilt on
+   *  workflow save/publish; 'manual' schedules are user-created here. */
+  origin?: 'graph' | 'manual';
   start_date?: string | null;
   end_date?: string | null;
   created_at: string;

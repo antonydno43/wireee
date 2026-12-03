@@ -16,17 +16,23 @@ All workspace endpoints enforce session cookie (`flowstudio_session`), Bearer se
 - `GET/POST /api/workflows`, `POST /api/workflows/import`
 - `GET/PATCH/DELETE /api/workflows/:id`
 - `POST /api/workflows/:id/validate` — Run 20-point DAG validator.
-- `POST /api/workflows/:id/publish`, `/activate`, `/deactivate`, `/duplicate`, `/restore-version`
+- `POST /api/workflows/:id/activate` (validates + publishes + activates + syncs schedules/webhooks), `/deactivate`, `/duplicate`, `/restore-version`
+- `POST /api/workflows/bulk` — Pause/duplicate/delete up to 100 workflows.
+- `GET /api/workflows/stats`, `GET /api/workflows/:id/analytics`, `GET /api/workflows/:id/logs`, `GET /api/workflows/:id/logs/stream` (SSE)
+- `POST /api/workflows/export-bundle` — Portable multi-workflow backup export.
 - `GET /api/workflows/:id/export` — Portable JSON export with `credentialId` stripped.
 - `POST /api/workflows/:id/run` — Execute workflow manually or with custom `triggerData`.
 - `POST /api/workflows/:id/test-node` — Execute a single node with mock/prior node inputs.
 
 ## Executions
 - `GET /api/executions`, `GET /api/executions/:id`
-- `POST /api/executions/:id/cancel`, `POST /api/executions/:id/retry`
+- `POST /api/executions/:id/cancel`, `POST /api/executions/:id/retry`, `POST /api/executions/:id/replay`
+
+## Templates
+- `POST /api/templates/:id/test-run` — Server-side simulated dry-run of a built-in template (the catalog itself ships as a static client bundle).
 
 ## Connections & OAuth2
-- `GET/POST /api/connections`, `POST /api/connections/:id/test`, `DELETE /api/connections/:id`
+- `GET/POST /api/connections`, `POST /api/connections/:id/test`, `PATCH /api/connections/:id` (rename / replace credentials), `DELETE /api/connections/:id`
 - `GET /api/oauth/:provider/url`, `GET /api/oauth/callback`
 
 ## Schedules & cronjob.org Dispatcher

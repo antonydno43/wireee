@@ -1,28 +1,7 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-
 export function isSupabaseConfigured(): boolean {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const anonKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const url = process.env.SUPABASE_URL;
   const secretKey = process.env.SUPABASE_SECRET_KEY;
-  return Boolean(url?.trim() && (anonKey?.trim() || secretKey?.trim()));
-}
-
-export function getSupabaseAdminClient(): SupabaseClient | null {
-  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)?.trim();
-  const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
-  if (!url || !secretKey) return null;
-  return createClient(url, secretKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
-
-export function getSupabaseAuthClient(): SupabaseClient | null {
-  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)?.trim();
-  const anonKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
-  if (!url || !anonKey) return null;
-  return createClient(url, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return Boolean(url?.trim() && secretKey?.trim());
 }
 
 export function getProviderConfigurationStatus() {

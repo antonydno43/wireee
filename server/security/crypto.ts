@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 
 let ephemeralEncryptionKey: Buffer | null = null;
-let ephemeralSessionSecret: string | null = null;
 
 function getEncryptionKey(): Buffer {
   const envKey = process.env.CREDENTIAL_ENCRYPTION_KEY?.trim();
@@ -25,15 +24,6 @@ function getEncryptionKey(): Buffer {
 
 export function isEncryptionKeyConfigured(): boolean {
   return Boolean(process.env.CREDENTIAL_ENCRYPTION_KEY?.trim());
-}
-
-export function getSessionSecret(): string {
-  const envSecret = process.env.SESSION_SECRET?.trim();
-  if (envSecret) return envSecret;
-  if (!ephemeralSessionSecret) {
-    ephemeralSessionSecret = crypto.randomBytes(32).toString('hex');
-  }
-  return ephemeralSessionSecret;
 }
 
 export function encryptCredentialPayload(payload: Record<string, unknown>): string {
