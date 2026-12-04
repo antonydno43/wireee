@@ -499,133 +499,172 @@ AS $$
 $$;
 
 -- Self-scoped identity tables
-CREATE POLICY users_app ON public.users TO app_backend
-  FOR ALL USING (id = public.app_user_id()) WITH CHECK (id = public.app_user_id());
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'users' AND policyname = 'users_app') THEN
+    CREATE POLICY users_app ON public.users FOR ALL TO app_backend
+      USING (id = public.app_user_id()) WITH CHECK (id = public.app_user_id());
+  END IF;
 
-CREATE POLICY sessions_app ON public.sessions TO app_backend
-  FOR ALL USING (user_id = public.app_user_id()) WITH CHECK (user_id = public.app_user_id());
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'sessions' AND policyname = 'sessions_app') THEN
+    CREATE POLICY sessions_app ON public.sessions FOR ALL TO app_backend
+      USING (user_id = public.app_user_id()) WITH CHECK (user_id = public.app_user_id());
+  END IF;
 
-CREATE POLICY password_resets_app ON public.password_resets TO app_backend
-  FOR ALL USING (user_id = public.app_user_id()) WITH CHECK (user_id = public.app_user_id());
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'password_resets' AND policyname = 'password_resets_app') THEN
+    CREATE POLICY password_resets_app ON public.password_resets FOR ALL TO app_backend
+      USING (user_id = public.app_user_id()) WITH CHECK (user_id = public.app_user_id());
+  END IF;
 
-CREATE POLICY workspaces_app ON public.workspaces TO app_backend
-  FOR ALL
-  USING (owner_user_id = public.app_user_id())
-  WITH CHECK (owner_user_id = public.app_user_id());
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'workspaces' AND policyname = 'workspaces_app') THEN
+    CREATE POLICY workspaces_app ON public.workspaces FOR ALL TO app_backend
+      USING (owner_user_id = public.app_user_id())
+      WITH CHECK (owner_user_id = public.app_user_id());
+  END IF;
+
+END $$;
 
 -- Workspace-scoped data tables. The uncorrelated IN-subquery is planned as an
 -- InitPlan (evaluated once per statement, not per row) and is additionally
 -- scoped by RLS on workspaces itself — two independent barriers.
-CREATE POLICY workflow_folders_app ON public.workflow_folders TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'workflow_folders' AND policyname = 'workflow_folders_app') THEN
+    CREATE POLICY workflow_folders_app ON public.workflow_folders FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY workflows_app ON public.workflows TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'workflows' AND policyname = 'workflows_app') THEN
+    CREATE POLICY workflows_app ON public.workflows FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY workflow_versions_app ON public.workflow_versions TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'workflow_versions' AND policyname = 'workflow_versions_app') THEN
+    CREATE POLICY workflow_versions_app ON public.workflow_versions FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY connections_app ON public.connections TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'connections' AND policyname = 'connections_app') THEN
+    CREATE POLICY connections_app ON public.connections FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY schedules_app ON public.schedules TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'schedules' AND policyname = 'schedules_app') THEN
+    CREATE POLICY schedules_app ON public.schedules FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY webhook_endpoints_app ON public.webhook_endpoints TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'webhook_endpoints' AND policyname = 'webhook_endpoints_app') THEN
+    CREATE POLICY webhook_endpoints_app ON public.webhook_endpoints FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY webhook_deliveries_app ON public.webhook_deliveries TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'webhook_deliveries' AND policyname = 'webhook_deliveries_app') THEN
+    CREATE POLICY webhook_deliveries_app ON public.webhook_deliveries FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY executions_app ON public.executions TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'executions' AND policyname = 'executions_app') THEN
+    CREATE POLICY executions_app ON public.executions FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY execution_steps_app ON public.execution_steps TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'execution_steps' AND policyname = 'execution_steps_app') THEN
+    CREATE POLICY execution_steps_app ON public.execution_steps FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY execution_events_app ON public.execution_events TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'execution_events' AND policyname = 'execution_events_app') THEN
+    CREATE POLICY execution_events_app ON public.execution_events FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY workspace_files_app ON public.workspace_files TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'workspace_files' AND policyname = 'workspace_files_app') THEN
+    CREATE POLICY workspace_files_app ON public.workspace_files FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY notification_preferences_app ON public.notification_preferences TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'notification_preferences' AND policyname = 'notification_preferences_app') THEN
+    CREATE POLICY notification_preferences_app ON public.notification_preferences FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY notification_deliveries_app ON public.notification_deliveries TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'notification_deliveries' AND policyname = 'notification_deliveries_app') THEN
+    CREATE POLICY notification_deliveries_app ON public.notification_deliveries FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY usage_records_app ON public.usage_records TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'usage_records' AND policyname = 'usage_records_app') THEN
+    CREATE POLICY usage_records_app ON public.usage_records FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY billing_subscriptions_app ON public.billing_subscriptions TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'billing_subscriptions' AND policyname = 'billing_subscriptions_app') THEN
+    CREATE POLICY billing_subscriptions_app ON public.billing_subscriptions FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY api_keys_app ON public.api_keys TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'api_keys' AND policyname = 'api_keys_app') THEN
+    CREATE POLICY api_keys_app ON public.api_keys FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
-CREATE POLICY oauth_states_app ON public.oauth_states TO app_backend
-  FOR ALL
-  USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'oauth_states' AND policyname = 'oauth_states_app') THEN
+    CREATE POLICY oauth_states_app ON public.oauth_states FOR ALL TO app_backend
+      USING (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()))
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
+
+END $$;
 
 -- Least privilege: the app only ever INSERTs audit logs (no reads/updates).
-CREATE POLICY audit_logs_insert_app ON public.audit_logs TO app_backend
-  FOR INSERT
-  WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'audit_logs' AND policyname = 'audit_logs_insert_app') THEN
+    CREATE POLICY audit_logs_insert_app ON public.audit_logs FOR INSERT TO app_backend
+      WITH CHECK (workspace_id IN (SELECT w.id FROM public.workspaces w WHERE w.owner_user_id = public.app_user_id()));
+  END IF;
 
--- Least privilege: claims are write-once (INSERT) and pruned (DELETE);
--- the dispatcher never SELECTs or UPDATEs them. The ledger itself carries no
--- workspace_id column (it is a pure schedule_id + execution_key idempotency
--- ledger), so the policies scope through schedules -> workspaces instead.
--- The uncorrelated IN-subquery is planned as an InitPlan (once per statement).
-CREATE POLICY dispatch_claims_insert_app ON public.schedule_dispatch_claims TO app_backend
-  FOR INSERT
-  WITH CHECK (schedule_id IN (
-    SELECT s.id FROM public.schedules s
-    JOIN public.workspaces w ON w.id = s.workspace_id
-    WHERE w.owner_user_id = public.app_user_id()
-  ));
+  -- Least privilege: claims are write-once (INSERT) and pruned (DELETE);
+  -- the dispatcher never SELECTs or UPDATEs them. The ledger itself carries no
+  -- workspace_id column (it is a pure schedule_id + execution_key idempotency
+  -- ledger), so the policies scope through schedules -> workspaces instead.
+  -- The uncorrelated IN-subquery is planned as an InitPlan (once per statement).
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'schedule_dispatch_claims' AND policyname = 'dispatch_claims_insert_app') THEN
+    CREATE POLICY dispatch_claims_insert_app ON public.schedule_dispatch_claims FOR INSERT TO app_backend
+      WITH CHECK (schedule_id IN (
+        SELECT s.id FROM public.schedules s
+        JOIN public.workspaces w ON w.id = s.workspace_id
+        WHERE w.owner_user_id = public.app_user_id()
+      ));
+  END IF;
 
-CREATE POLICY dispatch_claims_delete_app ON public.schedule_dispatch_claims TO app_backend
-  FOR DELETE
-  USING (schedule_id IN (
-    SELECT s.id FROM public.schedules s
-    JOIN public.workspaces w ON w.id = s.workspace_id
-    WHERE w.owner_user_id = public.app_user_id()
-  ));
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'schedule_dispatch_claims' AND policyname = 'dispatch_claims_delete_app') THEN
+    CREATE POLICY dispatch_claims_delete_app ON public.schedule_dispatch_claims FOR DELETE TO app_backend
+      USING (schedule_id IN (
+        SELECT s.id FROM public.schedules s
+        JOIN public.workspaces w ON w.id = s.workspace_id
+        WHERE w.owner_user_id = public.app_user_id()
+      ));
+  END IF;
+END $$;
+
 
 -- ============================================================================
 -- 14. AUTHENTICATION BOOTSTRAP (SECURITY DEFINER) — the ONLY privileged reads

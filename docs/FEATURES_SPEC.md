@@ -50,7 +50,7 @@ Table `workspace_invitations`:
   status TEXT CHECK ('pending','accepted','revoked','expired'),
   expires_at, created_at.
 0002 ALSO adds member-access RLS policies for every workspace-scoped table:
-  `CREATE POLICY <table>_members ON <table> TO app_backend FOR ALL
+  `CREATE POLICY <table>_members ON <table> FOR ALL TO app_backend
    USING (workspace_id IN (SELECT m.workspace_id FROM public.workspace_members m
      WHERE m.user_id = public.app_user_id())) WITH CHECK (same)` — additive.
 Endpoints:
