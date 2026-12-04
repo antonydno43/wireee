@@ -1,8 +1,19 @@
 import type { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { withSystem, withUser } from '../db';
-import { newId as genId, nowIso as nowIsoFn } from '../db/store';
-import { authenticateApiKey, authenticateSession } from '../db/rpc';
+import { isPostgresMode, withSystem, withUser } from '../db';
+import {
+  authenticateApiKey,
+  authenticateSession,
+  getLoginUser,
+  resolveSupabaseIdentityBySub,
+  type SupabaseIdentityRow,
+} from '../db/rpc';
+import {
+  getCurrentBillingPeriod,
+  newId as genId,
+  nowIso as nowIsoFn,
+  writeAuditLog,
+} from '../db/store';
 import { hashApiKey } from '../security/crypto';
 
 /**
@@ -84,96 +95,163 @@ async function verifySupabaseToken(rawToken: string): Promise<SupabaseIdentity |
 
 /** Link a verified Supabase identity to the app user (auto-provision on first login). */
 async function resolveSupabaseIdentity(identity: SupabaseIdentity): Promise<AuthContext | null> {
-  const existing = await withSystem((db) =>
-    db.get<{
-      user_id: string;
-      email: string;
-      full_name: string;
-      workspace_id: string;
-      workspace_name: string;
-      workspace_timezone: string;
-    }>(
-      `SELECT u.id AS user_id, u.email, u.full_name, w.id AS workspace_id, w.name AS workspace_name, w.timezone AS workspace_timezone
-       FROM users u
-       JOIN workspaces w ON w.owner_user_id = u.id
-       WHERE u.supabase_user_id = ?`,
-      identity.sub
-    )
-  );
-  if (existing) {
+  try {
+    return await linkSupabaseIdentity(identity);
+  } catch (err) {
+    // Actionable misconfiguration report: Supabase Auth is configured but the
+    // server fell back to the SQLite database, whose directory is READ-ONLY on
+    // serverless hosts (Vercel) — every identity lookup would crash with an
+    // opaque EROFS/EACCES. Production identity requires the Postgres
+    // DATABASE_URL (see docs/DEPLOYMENT.md §1.3). A self-hosted box with a
+    // writable SQLite directory is unaffected and never reaches this branch.
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    const msg = err instanceof Error ? err.message.toLowerCase() : '';
+    if (
+      !isPostgresMode() &&
+      (code === 'EROFS' || code === 'EACCES' || msg.includes('read-only file system'))
+    ) {
+      throw new Error(
+        'Supabase Auth is configured but DATABASE_URL is not a postgres:// URL, and the ' +
+          'local SQLite fallback directory is not writable on this host. Set DATABASE_URL ' +
+          '(the Supabase session-pooler URI, see docs/DEPLOYMENT.md §1.3) as a server ' +
+          'environment variable.'
+      );
+    }
+    throw err;
+  }
+}
+
+async function linkSupabaseIdentity(identity: SupabaseIdentity): Promise<AuthContext | null> {
+  // 1. Already linked (lookup by Supabase subject). This is a PRE-IDENTITY
+  //    lookup (the caller's app identity is what we are determining), so it
+  //    must go through the SECURITY DEFINER function from migration 0003 —
+  //    a raw `withSystem` read is RLS-blocked (app.user_id unset → fail
+  //    closed) and would ALWAYS return nothing, causing endless
+  //    re-provisioning attempts that die on the users_email_key UNIQUE
+  //    constraint (the /api/auth/me 500). If 0003 is not applied yet, fall
+  //    through to the email path instead of crashing.
+  let linked: SupabaseIdentityRow | null = null;
+  try {
+    linked = await resolveSupabaseIdentityBySub(identity.sub);
+  } catch (err) {
+    console.error('[auth] resolve_supabase_identity lookup failed:', err);
+  }
+  if (linked) {
     return {
-      userId: existing.user_id,
-      email: existing.email,
-      fullName: existing.full_name,
-      workspaceId: existing.workspace_id,
-      workspaceName: existing.workspace_name,
-      workspaceTimezone: existing.workspace_timezone,
+      userId: linked.user_id,
+      email: linked.email,
+      fullName: linked.full_name,
+      workspaceId: linked.workspace_id,
+      workspaceName: linked.workspace_name,
+      workspaceTimezone: linked.workspace_timezone,
       authVia: 'supabase',
     };
   }
 
-  // Fall back to email linkage (keeps local accounts when Supabase is enabled later)
-  const byEmail = await withSystem((db) =>
-    db.get<{ id: string; full_name: string }>(
-      'SELECT id, full_name FROM users WHERE email = ?',
-      identity.email.toLowerCase()
-    )
-  );
+  // 2. Email linkage (keeps local accounts when Supabase is enabled later).
+  //    getLoginUser is itself a SECURITY DEFINER pre-identity lookup, so it
+  //    sees the row regardless of RLS; the link UPDATE runs under
+  //    withUser(userId) where `SET LOCAL app.user_id` makes it RLS-visible.
+  const byEmail = await getLoginUser(identity.email.toLowerCase());
   if (byEmail) {
-    await withUser(byEmail.id, (db) =>
-      db.run('UPDATE users SET supabase_user_id = ? WHERE id = ?', identity.sub, byEmail.id)
-    );
-  } else {
-    // Provision a brand-new app user + personal workspace (the RLS signup
-    // contract: SET LOCAL app.user_id = <new id>, then insert both rows).
-    const newUserId = genId();
-    const now = nowIsoFn();
-    await withUser(newUserId, async (db) => {
-      await db.run(
-        `INSERT INTO users (id, email, full_name, password_hash, email_verified, supabase_user_id, created_at, updated_at)
-         VALUES (?, ?, ?, '', 1, ?, ?, ?)`,
-        newUserId,
-        identity.email.toLowerCase(),
-        identity.fullName,
-        identity.sub,
-        now,
-        now
-      );
-      await db.run(
-        `INSERT INTO workspaces (id, owner_user_id, name, timezone, created_at, updated_at)
-         VALUES (?, ?, 'Personal Workspace', 'Asia/Kolkata', ?, ?)`,
-        genId(),
-        newUserId,
-        now,
-        now
-      );
+    const linkedByEmail = await withUser(byEmail.id, async (db) => {
+      await db.run('UPDATE users SET supabase_user_id = ? WHERE id = ?', identity.sub, byEmail.id);
+      return db.get<{
+        id: string;
+        name: string;
+        timezone: string;
+      }>('SELECT id, name, timezone FROM workspaces WHERE owner_user_id = ?', byEmail.id);
     });
+    if (!linkedByEmail) return null;
+    return {
+      userId: byEmail.id,
+      email: byEmail.email,
+      fullName: byEmail.full_name,
+      workspaceId: linkedByEmail.id,
+      workspaceName: linkedByEmail.name,
+      workspaceTimezone: linkedByEmail.timezone,
+      authVia: 'supabase',
+    };
   }
 
-  const resolved = await withSystem((db) =>
-    db.get<{
-      user_id: string;
-      email: string;
-      full_name: string;
-      workspace_id: string;
-      workspace_name: string;
-      workspace_timezone: string;
-    }>(
-      `SELECT u.id AS user_id, u.email, u.full_name, w.id AS workspace_id, w.name AS workspace_name, w.timezone AS workspace_timezone
-       FROM users u
-       JOIN workspaces w ON w.owner_user_id = u.id
-       WHERE u.supabase_user_id = ?`,
-      identity.sub
-    )
-  );
-  if (!resolved) return null;
+  // 3. Provision a brand-new app user + personal workspace. Everything runs
+  //    inside ONE withUser(newUserId) transaction: `SET LOCAL
+  //    app.user_id = <new id>` is the RLS signup contract from migration 0001
+  //    (users.id / workspaces.owner_user_id WITH CHECK predicates pass), and
+  //    the closing SELECT also runs inside that scope so RLS can actually see
+  //    the rows just inserted (a withSystem re-select would fail closed and
+  //    return null — the old bug).
+  const newUserId = genId();
+  const workspaceId = genId();
+  const now = nowIsoFn();
+  const workspace = await withUser(newUserId, async (db) => {
+    await db.run(
+      `INSERT INTO users (id, email, full_name, password_hash, email_verified, supabase_user_id, created_at, updated_at)
+       VALUES (?, ?, ?, '', 1, ?, ?, ?)`,
+      newUserId,
+      identity.email.toLowerCase(),
+      identity.fullName,
+      identity.sub,
+      now,
+      now
+    );
+    await db.run(
+      `INSERT INTO workspaces (id, owner_user_id, name, timezone, created_at, updated_at)
+       VALUES (?, ?, 'Personal Workspace', 'Asia/Kolkata', ?, ?)`,
+      workspaceId,
+      newUserId,
+      now,
+      now
+    );
+
+    // Parity with the /api/auth/signup route: every new workspace starts with
+    // an active free-plan billing subscription and the default notification
+    // preferences (RLS passes — the workspace row exists in this transaction).
+    const { start, end } = getCurrentBillingPeriod();
+    await db.run(
+      `INSERT INTO billing_subscriptions (id, workspace_id, plan_id, status, current_period_start, current_period_end, created_at, updated_at)
+       VALUES (?, ?, 'free', 'active', ?, ?, ?, ?)`,
+      genId(),
+      workspaceId,
+      start,
+      end,
+      now,
+      now
+    );
+    const defaultPrefs: Array<[string, boolean]> = [
+      ['execution_failed', true],
+      ['execution_succeeded', false],
+      ['integration_auth_expired', true],
+      ['usage_limit_reached', true],
+      ['billing_status_changed', true],
+    ];
+    for (const [ntype, enabled] of defaultPrefs) {
+      await db.run(
+        `INSERT INTO notification_preferences (id, workspace_id, notification_type, enabled, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+        genId(),
+        workspaceId,
+        ntype,
+        enabled,
+        now
+      );
+    }
+    await writeAuditLog(db, workspaceId, newUserId, 'user.signup', 'workspace', workspaceId);
+
+    return db.get<{ id: string; name: string; timezone: string }>(
+      'SELECT id, name, timezone FROM workspaces WHERE id = ?',
+      workspaceId
+    );
+  });
+
+  if (!workspace) return null;
   return {
-    userId: resolved.user_id,
-    email: resolved.email,
-    fullName: resolved.full_name,
-    workspaceId: resolved.workspace_id,
-    workspaceName: resolved.workspace_name,
-    workspaceTimezone: resolved.workspace_timezone,
+    userId: newUserId,
+    email: identity.email.toLowerCase(),
+    fullName: identity.fullName,
+    workspaceId: workspace.id,
+    workspaceName: workspace.name,
+    workspaceTimezone: workspace.timezone,
     authVia: 'supabase',
   };
 }

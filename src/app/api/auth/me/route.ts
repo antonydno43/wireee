@@ -8,7 +8,16 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
-  const auth = await resolveAuthFromRequest(request);
+  let auth;
+  try {
+    auth = await resolveAuthFromRequest(request);
+  } catch (err) {
+    // Auth resolution itself can fail (DB unreachable, RLS/permission
+    // errors...). Surface a logged, clean 500 instead of letting the
+    // exception escape the handler as an opaque crash.
+    console.error('[api] auth/me authentication error:', err);
+    return fail(500, 'Internal server error.');
+  }
   if (!auth) {
     return fail(401, 'Not authenticated.');
   }

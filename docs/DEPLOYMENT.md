@@ -22,9 +22,10 @@ Open **SQL Editor** in the Supabase dashboard and run:
 |---|------|-----------------|
 | 1 | `supabase/migrations/0001_initial_schema.sql` | All tables, indexes, the `app_backend` role, RLS policies (deny-by-default), SECURITY DEFINER auth helpers, the `workspace-files` storage bucket |
 | 2 | `supabase/migrations/0002_collaboration_and_platform_features.sql` | The 20 new feature tables (members, invitations, shares, gates, variables, data store, notifications, templates, scheduler runs…), member-access policies, public-ingress SECURITY DEFINERs, TOTP helpers |
+| 3 | `supabase/migrations/0003_supabase_identity_resolution.sql` | The `resolve_supabase_identity` SECURITY DEFINER — links a verified Supabase Auth subject to its application user (required for Supabase-Auth logins; without it the server cannot resolve Supabase identities under RLS) |
 
-> **Never edit an applied migration.** Both files are idempotent (safe to
-> re-run). New schema changes always go in a NEW `0003_*.sql` file.
+> **Never edit an applied migration.** All three files are idempotent (safe to
+> re-run). New schema changes always go in a NEW `0004_*.sql` file.
 
 ### 1.3 Create the least-privilege database login (required)
 The app must NOT connect as `postgres` (table owners bypass RLS by design).
@@ -187,7 +188,8 @@ configured.
 | API returns 401 right after signup | Confirm email first (Supabase Auth), or disable "Confirm email" in Supabase for testing |
 | Webhooks/schedules never fire | cronjob.org job active? Header exactly `Authorization: Bearer <CRON_SECRET>`? Check Settings → Scheduler |
 | Connection credentials rejected | `CREDENTIAL_ENCRYPTION_KEY` missing/changed (must be stable across deploys) |
-| Database errors after deploy | Run migrations 0001 + 0002 in order; `DATABASE_URL` must use `postgres.wireee_app` (not `postgres`) |
+| Database errors after deploy | Run migrations 0001 + 0002 + 0003 in order; `DATABASE_URL` must use `postgres.wireee_app` (not `postgres`) |
+| `GET /api/auth/me` returns 500 right after Supabase sign-in | Migration 0003 (`resolve_supabase_identity`) not applied yet, or `DATABASE_URL` missing/wrong on the server — check the Vercel function logs for the exact error line |
 | Emails not sending | `RESEND_API_KEY` / `RESEND_FROM_EMAIL` (verified domain) on Vercel |
 | OAuth popup error | Redirect URI must be exactly `https://<domain>/api/oauth/callback` |
 

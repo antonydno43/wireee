@@ -55,6 +55,42 @@ export async function authenticateSession(tokenHash: string): Promise<AuthSessio
   });
 }
 
+export type SupabaseIdentityRow = {
+  user_id: string;
+  email: string;
+  full_name: string;
+  workspace_id: string;
+  workspace_name: string;
+  workspace_timezone: string;
+}
+
+/**
+ * Resolve a verified Supabase Auth subject (auth.users id — the JWT was already
+ * validated server-side) to its application user + personal workspace.
+ * Pre-identity lookup: on Postgres it goes through the SECURITY DEFINER
+ * function from migration 0003 (RLS cannot scope it — the app identity is what
+ * we are determining); on SQLite the identical SQL runs directly (no RLS
+ * locally). Returns null when the subject is not linked yet (first login).
+ */
+export async function resolveSupabaseIdentityBySub(
+  sub: string
+): Promise<SupabaseIdentityRow | null> {
+  if (isPostgresMode()) {
+    return pgOne<SupabaseIdentityRow>('public.resolve_supabase_identity', [sub]);
+  }
+  return withSystem(async (db) => {
+    const row = await db.get<SupabaseIdentityRow>(
+      `SELECT u.id AS user_id, u.email, u.full_name, w.id AS workspace_id,
+              w.name AS workspace_name, w.timezone AS workspace_timezone
+       FROM users u
+       JOIN workspaces w ON w.owner_user_id = u.id
+       WHERE u.supabase_user_id = ?`,
+      sub
+    );
+    return row ?? null;
+  });
+}
+
 export type AuthApiKeyRow = {
   key_id: string;
   user_id: string;

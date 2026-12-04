@@ -27,7 +27,16 @@ export async function withAuth(
   request: NextRequest,
   handler: (auth: AuthContext) => Promise<NextResponse>
 ): Promise<NextResponse> {
-  const auth = await resolveAuthFromRequest(request);
+  let auth: AuthContext | null;
+  try {
+    auth = await resolveAuthFromRequest(request);
+  } catch (err) {
+    // Auth resolution itself can fail (DB unreachable, RLS/permission
+    // errors...). Surface a logged, clean 500 instead of letting the
+    // exception escape the handler as an opaque crash.
+    console.error('[api] authentication error:', err);
+    return fail(500, 'Internal server error.');
+  }
   if (!auth) {
     return fail(401, 'Authentication required.');
   }
