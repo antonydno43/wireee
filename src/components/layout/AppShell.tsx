@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   Clock,
   Compass,
   CreditCard,
+  Database,
   GitBranch,
   LayoutDashboard,
   LayoutTemplate,
@@ -12,15 +14,18 @@ import {
   Moon,
   Plug,
   Plus,
+  Play,
   Settings,
   Sun,
   Workflow,
   X,
 } from 'lucide-react';
 import { BRAND_CONFIG } from '../../config/brand';
+import { apiFetch } from '../../lib/api';
 import { useRouter } from '../../lib/router';
 import { useAppStore } from '../../stores/useAppStore';
 import { GlobalSearchBar } from './GlobalSearchBar';
+import { NotificationCenter } from './NotificationCenter';
 
 interface AppShellProps {
   title: string;
@@ -35,14 +40,59 @@ const NAV_ITEMS = [
   { path: '/templates', label: 'Templates', icon: LayoutTemplate },
   { path: '/connections', label: 'Connections', icon: Plug },
   { path: '/schedules', label: 'Schedules', icon: Clock },
+  { path: '/data-store', label: 'Data Store', icon: Database },
   { path: '/billing', label: 'Billing', icon: CreditCard },
   { path: '/settings', label: 'Settings', icon: Settings },
 ];
 
 export function AppShell({ title, action, children }: AppShellProps) {
   const { pathname, navigate } = useRouter();
-  const { user, theme, toggleTheme, logout, startTour } = useAppStore();
+  const { user, theme, toggleTheme, logout, startTour, addToast } = useAppStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [workspacePaused, setWorkspacePaused] = useState(false);
+  const [resumingWorkspace, setResumingWorkspace] = useState(false);
+
+  // F15 — workspace maintenance mode state for the pause banner.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    apiFetch<{ workspace: { paused?: boolean } }>('/api/workspace')
+      .then((res) => {
+        if (!cancelled) setWorkspacePaused(Boolean(res.workspace?.paused));
+      })
+      .catch(() => {
+        // Workspace settings are optional — never block the shell on failure.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const handleResumeWorkspace = async () => {
+    const previous = workspacePaused;
+    setWorkspacePaused(false); // optimistic
+    setResumingWorkspace(true);
+    try {
+      await apiFetch('/api/workspace/pause', {
+        method: 'POST',
+        body: JSON.stringify({ paused: false }),
+      });
+      addToast({
+        type: 'success',
+        title: 'Workspace resumed',
+        message: 'Schedules and webhooks are active again.',
+      });
+    } catch (err) {
+      setWorkspacePaused(previous);
+      addToast({
+        type: 'error',
+        title: 'Could not resume workspace',
+        message: err instanceof Error ? err.message : '',
+      });
+    } finally {
+      setResumingWorkspace(false);
+    }
+  };
 
   const handleNav = (path: string) => {
     setMobileMenuOpen(false);
@@ -218,6 +268,7 @@ export function AppShell({ title, action, children }: AppShellProps) {
             <div className="sm:hidden">
               <GlobalSearchBar />
             </div>
+            <NotificationCenter />
             <button
               type="button"
               data-testid="nav-theme-toggle"
@@ -243,6 +294,31 @@ export function AppShell({ title, action, children }: AppShellProps) {
             )}
           </div>
         </header>
+
+        {/* F15 — maintenance mode banner */}
+        {workspacePaused && (
+          <div
+            role="status"
+            data-testid="workspace-paused-banner"
+            className="border-b border-amber-200 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/40"
+          >
+            <div className="max-w-[1440px] mx-auto w-full px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-center sm:justify-between gap-2">
+              <p className="flex items-center gap-2 text-sm font-medium text-amber-800 dark:text-amber-200">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>Maintenance mode — schedules and webhooks are paused</span>
+              </p>
+              <button
+                type="button"
+                onClick={handleResumeWorkspace}
+                disabled={resumingWorkspace}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white text-xs font-medium whitespace-nowrap"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>{resumingWorkspace ? 'Resuming...' : 'Resume'}</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
           {children}

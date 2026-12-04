@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
 import {
   resolveTemplateString,
   resolveValueDeep,
@@ -14,9 +15,11 @@ import type {
   WorkflowGraph,
   WorkflowNode,
 } from '../../src/core/types';
+import type { DbClient, DbRow, DbRunResult } from '../db/types';
+import { dbNum, parseJsonCol } from '../db/types';
 import { incrementWorkspaceUsage, newId, nowIso } from '../db/store';
 import { executionEventBus } from './event-bus';
-import { redactSecrets } from '../security/crypto';
+import { decryptCredentialPayload, hashApiKey, redactSecrets } from '../security/crypto';
 import { assertSafeOutboundUrl } from '../security/ssrf';
 import {
   ConfigurationRequiredError,
@@ -28,9 +31,22 @@ import {
   executeSupabaseNode,
   loadConnectionCredentials,
 } from '../connectors/adapters';
-import { sendWorkspaceNotification } from '../notifications/resend-notifier';
+import {
+  createInAppNotification,
+  sendGateDecisionEmail,
+  sendWorkspaceNotification,
+} from '../notifications/resend-notifier';
 
 const MAX_HTTP_RESPONSE_BYTES = 2 * 1024 * 1024; // 2MB
+
+/** F04 — maximum sub-workflow call stack depth (call_workflow nodes). */
+const MAX_SUBWORKFLOW_DEPTH = 5;
+
+/** F06 — hard row cap per data store table (oldest rows pruned on overflow). */
+const DATA_STORE_ROW_CAP = 10000;
+
+/** F06 — bounded scan window for dialect-safe data store queries. */
+const DATA_STORE_SCAN_WINDOW = 500;
 
 class PermanentNodeError extends Error {
   public code: string;
@@ -56,8 +72,91 @@ class SuspendExecutionSignal extends Error {
   }
 }
 
-function logExecutionEvent(
-  db: DatabaseSync,
+/**
+ * F03 — thrown by an `approval_gate` node when it parks the execution for a
+ * manual decision. The raw gate token NEVER reaches the database (only its
+ * SHA-256 hash is stored); it exists solely to build the email links.
+ */
+class GateSuspendSignal extends Error {
+  public gateId: string;
+  public gateNodeId: string;
+  public approverEmail: string;
+  public note: string;
+  public rawToken: string;
+  public nodeOutput: unknown;
+  constructor(params: {
+    gateId: string;
+    gateNodeId: string;
+    approverEmail: string;
+    note: string;
+    rawToken: string;
+  }) {
+    super('Suspended for approval gate decision');
+    this.gateId = params.gateId;
+    this.gateNodeId = params.gateNodeId;
+    this.approverEmail = params.approverEmail;
+    this.note = params.note;
+    this.rawToken = params.rawToken;
+    this.nodeOutput = { gate: 'pending', gateId: params.gateId, status: 'pending' };
+  }
+}
+
+/** F09 — thrown when a workflow's concurrency limit is reached with overflow_policy = 'reject'. */
+export class WorkflowConcurrencyError extends Error {
+  public status = 429;
+  constructor() {
+    super('Workflow concurrency limit reached');
+    this.name = 'WorkflowConcurrencyError';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Legacy handle compatibility
+// ---------------------------------------------------------------------------
+
+function isLegacySyncDb(db: unknown): db is DatabaseSync {
+  return typeof (db as DatabaseSync | null | undefined)?.prepare === 'function';
+}
+
+/**
+ * node:sqlite `DatabaseSync` wrapped in the async `DbClient` contract, while
+ * still exposing `prepare()` so the not-yet-ported sync adapter modules
+ * (server/connectors/adapters.ts) keep working when handed this object.
+ */
+class SqliteCompatClient implements DbClient {
+  constructor(private readonly db: DatabaseSync) {}
+
+  /** Sync escape hatch for legacy adapter modules (removed with server/routes/api.ts). */
+  prepare(sql: string) {
+    return this.db.prepare(sql);
+  }
+
+  async get<T extends DbRow = DbRow>(sql: string, ...params: unknown[]): Promise<T | undefined> {
+    return this.db.prepare(sql).get(...(params as never[])) as T | undefined;
+  }
+
+  async all<T extends DbRow = DbRow>(sql: string, ...params: unknown[]): Promise<T[]> {
+    return this.db.prepare(sql).all(...(params as never[])) as T[];
+  }
+
+  async run(sql: string, ...params: unknown[]): Promise<DbRunResult> {
+    return { changes: Number(this.db.prepare(sql).run(...(params as never[])).changes) };
+  }
+}
+
+/** Accept the async `DbClient` OR a legacy sync `DatabaseSync` handle. */
+export function toDbClient(db: DbClient | DatabaseSync | null | undefined): DbClient {
+  if (isLegacySyncDb(db)) return new SqliteCompatClient(db);
+  if (!db) throw new Error('A database client is required for this operation.');
+  return db;
+}
+
+// ---------------------------------------------------------------------------
+// Execution event log
+// ---------------------------------------------------------------------------
+
+async function logExecutionEvent(
+  db: DbClient,
   executionId: string,
   workspaceId: string,
   workflowId: string,
@@ -72,9 +171,8 @@ function logExecutionEvent(
   const id = newId();
   const createdAt = nowIso();
   const safeMetadata = redactSecrets(metadata) as Record<string, unknown>;
-  db.prepare(
-    'INSERT INTO execution_events (id, execution_id, workspace_id, node_id, severity, event_type, message, metadata, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  ).run(
+  await db.run(
+    'INSERT INTO execution_events (id, execution_id, workspace_id, node_id, severity, event_type, message, metadata, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     id,
     executionId,
     workspaceId,
@@ -105,6 +203,7 @@ function logExecutionEvent(
   });
 }
 
+/** Parse a user-supplied config value that may be a JSON string, raw string, or object. */
 function parseJsonMaybe(val: unknown): unknown {
   if (typeof val !== 'string') return val;
   const trimmed = val.trim();
@@ -189,7 +288,7 @@ function evaluateSingleCondition(
 }
 
 async function executeHttpRequestNode(
-  db: DatabaseSync,
+  client: DbClient | null,
   workspaceId: string,
   config: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
@@ -220,7 +319,11 @@ async function executeHttpRequestNode(
 
   // Apply credential securely on server
   if (config.credentialId) {
-    const loaded = loadConnectionCredentials(db, workspaceId, String(config.credentialId));
+    const loaded = loadConnectionCredentials(
+      client as never,
+      workspaceId,
+      String(config.credentialId)
+    );
     if (loaded) {
       if (loaded.provider === 'http_bearer' && loaded.creds.token) {
         headers['Authorization'] = `Bearer ${String(loaded.creds.token)}`;
@@ -368,17 +471,32 @@ export interface NodeRunResult {
   terminateSuccess?: boolean;
 }
 
+/** Live-execution context handed to nodes that persist execution state (F03/F04). */
+export interface NodeExecutionContext {
+  executionId: string;
+  workflowId: string;
+  workflowVersionId?: string;
+  triggerType?: string;
+  timezone?: string;
+}
+
 export async function executeSingleNode(
-  db: DatabaseSync,
+  db: DbClient | DatabaseSync | null,
   node: WorkflowNode,
   input: unknown,
   branchInputs: Record<string, unknown>,
   scope: ExpressionScope,
   workspaceId: string,
-  options?: { inlineShortWait?: boolean }
+  options?: {
+    inlineShortWait?: boolean;
+    execution?: NodeExecutionContext;
+  }
 ): Promise<NodeRunResult> {
   const nodeType = node.data?.nodeType || node.type;
   const rawConfig = node.data?.config || {};
+
+  // Normalize legacy sync handles once; `client` is null only in dry-run simulation.
+  const client = db ? toDbClient(db) : null;
 
   // Resolve expressions in config before running node (except fields that evaluate raw expressions themselves)
   const resolvedRes = resolveValueDeep(rawConfig, scope);
@@ -399,9 +517,13 @@ export async function executeSingleNode(
         'Application Event Trigger requires an active external event webhook subscription.'
       );
 
+    // F10 — canvas sticky note: documentation only, never executes.
+    case 'sticky_note':
+      return { output: input ?? {} };
+
     // HTTP
     case 'http_request': {
-      const out = await executeHttpRequestNode(db, workspaceId, config);
+      const out = await executeHttpRequestNode(client, workspaceId, config);
       return { output: out };
     }
     case 'webhook_response': {
@@ -410,6 +532,328 @@ export async function executeSingleNode(
           statusCode: Number(config.statusCode || 200),
           headers: parseJsonMaybe(config.headers) || { 'content-type': 'application/json' },
           body: parseJsonMaybe(config.body) ?? {},
+        },
+      };
+    }
+
+    // F03 — approval gate: park the execution for a manual decision.
+    case 'approval_gate': {
+      const execCtx = options?.execution;
+      if (!client || !execCtx) {
+        throw new ConfigurationRequiredError(
+          'Approval Gate can only run inside a live workflow execution.'
+        );
+      }
+      const approverEmail = String(config.approverEmail || '').trim();
+      if (!approverEmail) {
+        throw new PermanentNodeError(
+          'Approval Gate requires an approver email.',
+          'MISSING_APPROVER_EMAIL'
+        );
+      }
+      const note = String(config.note || '');
+
+      const rawToken = `gt_${crypto.randomBytes(16).toString('hex')}`;
+      const gateId = newId();
+      await client.run(
+        `INSERT INTO execution_gates (id, workspace_id, execution_id, node_id, status, approver_email, note, token_hash, created_at)
+         VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
+        gateId,
+        workspaceId,
+        execCtx.executionId,
+        node.id,
+        approverEmail,
+        note,
+        hashApiKey(rawToken), // only the hash is stored; the raw token lives in the email links
+        nowIso()
+      );
+
+      throw new GateSuspendSignal({
+        gateId,
+        gateNodeId: node.id,
+        approverEmail,
+        note,
+        rawToken,
+      });
+    }
+
+    // F04 — sub-workflow call: run the target's published graph as a child execution.
+    case 'call_workflow': {
+      if (!client) {
+        throw new PermanentNodeError('Call Workflow requires a database client.');
+      }
+      const execCtx = options?.execution;
+      const targetWorkflowId = String(config.targetWorkflowId || '').trim();
+      if (!targetWorkflowId) {
+        throw new PermanentNodeError(
+          'Call Workflow requires a target workflow id.',
+          'MISSING_TARGET_WORKFLOW'
+        );
+      }
+
+      const target = await client.get<Record<string, unknown>>(
+        'SELECT * FROM workflows WHERE id = ? AND workspace_id = ?',
+        targetWorkflowId,
+        workspaceId
+      );
+      if (!target) {
+        throw new PermanentNodeError(
+          `Target workflow "${targetWorkflowId}" was not found in this workspace.`,
+          'TARGET_WORKFLOW_NOT_FOUND'
+        );
+      }
+      if (target.deleted_at !== null && target.deleted_at !== undefined) {
+        throw new PermanentNodeError('Target workflow is in trash.', 'TARGET_IN_TRASH');
+      }
+      const targetVersionId = String(target.published_version_id || '');
+      if (!targetVersionId) {
+        throw new PermanentNodeError(
+          'Target workflow has no published version.',
+          'TARGET_NOT_PUBLISHED'
+        );
+      }
+      const verRow = await client.get<{ graph_definition: unknown }>(
+        'SELECT graph_definition FROM workflow_versions WHERE id = ? AND workspace_id = ?',
+        targetVersionId,
+        workspaceId
+      );
+      if (!verRow) {
+        throw new PermanentNodeError(
+          'Target workflow published version is missing.',
+          'TARGET_VERSION_MISSING'
+        );
+      }
+      const targetGraph = parseJsonCol<WorkflowGraph>(verRow.graph_definition, {
+        nodes: [],
+        edges: [],
+      });
+
+      // Cycle + depth guard: the trigger payload carries the inherited _callStack.
+      const triggerObj = (
+        scope.trigger && typeof scope.trigger === 'object' && !Array.isArray(scope.trigger)
+          ? scope.trigger
+          : {}
+      ) as Record<string, unknown>;
+      const inheritedStack = Array.isArray(triggerObj._callStack)
+        ? (triggerObj._callStack as unknown[]).map(String)
+        : [];
+      if (inheritedStack.includes(targetWorkflowId)) {
+        throw new PermanentNodeError(
+          `Call Workflow cycle detected: "${String(target.name || targetWorkflowId)}" is already in the sub-workflow call stack.`,
+          'SUBWORKFLOW_CYCLE'
+        );
+      }
+      if (inheritedStack.length >= MAX_SUBWORKFLOW_DEPTH) {
+        throw new PermanentNodeError(
+          `Call Workflow maximum call depth (${MAX_SUBWORKFLOW_DEPTH}) exceeded.`,
+          'SUBWORKFLOW_DEPTH'
+        );
+      }
+
+      const rawMapping = parseJsonMaybe(config.inputMapping);
+      const mappedInputs =
+        rawMapping && typeof rawMapping === 'object' && !Array.isArray(rawMapping)
+          ? (rawMapping as Record<string, unknown>)
+          : {};
+      const childStack = [...inheritedStack, String(execCtx?.workflowId || '')].filter(Boolean);
+      const childTriggerData: Record<string, unknown> = { ...mappedInputs, _callStack: childStack };
+      if (execCtx?.executionId) {
+        childTriggerData.parentExecutionId = execCtx.executionId;
+      }
+      const waitForCompletion = config.waitForCompletion !== false;
+
+      if (!waitForCompletion) {
+        // Fire-and-forget: start the child execution but continue immediately.
+        const childId = newId();
+        void runWorkflowExecution(client, {
+          executionId: childId,
+          workspaceId,
+          workflowId: targetWorkflowId,
+          workflowVersionId: targetVersionId,
+          graph: targetGraph,
+          triggerType: 'subworkflow',
+          triggerData: childTriggerData,
+          parentExecutionId: execCtx?.executionId,
+          timezone: execCtx?.timezone,
+        }).catch(() => {
+          // Child failures are recorded on the child execution itself.
+        });
+        return { output: { executionId: childId, status: 'started' } };
+      }
+
+      const child = await runWorkflowExecution(client, {
+        workspaceId,
+        workflowId: targetWorkflowId,
+        workflowVersionId: targetVersionId,
+        graph: targetGraph,
+        triggerType: 'subworkflow',
+        triggerData: childTriggerData,
+        parentExecutionId: execCtx?.executionId,
+        timezone: execCtx?.timezone,
+      });
+
+      if (child.status === 'failed' || child.status === 'cancelled' || child.status === 'timed_out') {
+        throw new PermanentNodeError(
+          `Sub-workflow execution ${child.id} ${child.status}${child.error?.message ? `: ${child.error.message}` : ''}.`,
+          'SUBWORKFLOW_FAILED'
+        );
+      }
+      const finalStep = [...(child.steps || [])].reverse().find((s) => s.status === 'succeeded');
+      return {
+        output: {
+          executionId: child.id,
+          status: child.status,
+          outputs: finalStep?.output_data ?? {},
+        },
+      };
+    }
+
+    // F06 — data store nodes.
+    case 'data_store_append': {
+      if (!client) {
+        throw new PermanentNodeError('Data Store Append requires a database client.');
+      }
+      const tableName = String(config.tableName || '').trim();
+      if (!tableName) {
+        throw new PermanentNodeError(
+          'Data Store Append requires a table name.',
+          'MISSING_TABLE_NAME'
+        );
+      }
+      let table = await client.get<{ id: string }>(
+        'SELECT id FROM data_store_tables WHERE workspace_id = ? AND name = ?',
+        workspaceId,
+        tableName
+      );
+      if (!table) {
+        try {
+          await client.run(
+            'INSERT INTO data_store_tables (id, workspace_id, name, description, created_at) VALUES (?, ?, ?, ?, ?)',
+            newId(),
+            workspaceId,
+            tableName,
+            '',
+            nowIso()
+          );
+        } catch {
+          // Parallel node in the same wave may have created it first — re-select.
+        }
+        table = await client.get<{ id: string }>(
+          'SELECT id FROM data_store_tables WHERE workspace_id = ? AND name = ?',
+          workspaceId,
+          tableName
+        );
+        if (!table) {
+          throw new PermanentNodeError(
+            `Data store table "${tableName}" could not be created.`,
+            'DATA_STORE_TABLE_ERROR'
+          );
+        }
+      }
+
+      const rawFields = config.fields;
+      let rowData: unknown;
+      if (
+        rawFields === undefined ||
+        rawFields === null ||
+        rawFields === '' ||
+        rawFields === 'passthrough'
+      ) {
+        rowData = input ?? {};
+      } else {
+        const mapped = parseJsonMaybe(rawFields);
+        rowData =
+          mapped && typeof mapped === 'object' && !Array.isArray(mapped) ? mapped : input ?? {};
+      }
+
+      await client.run(
+        'INSERT INTO data_store_rows (id, table_id, workspace_id, data, created_at) VALUES (?, ?, ?, ?, ?)',
+        newId(),
+        table.id,
+        workspaceId,
+        JSON.stringify(rowData ?? {}),
+        nowIso()
+      );
+      // Enforce the per-table cap (oldest rows pruned beyond the cap).
+      await client.run(
+        `DELETE FROM data_store_rows WHERE table_id = ? AND id NOT IN (
+           SELECT id FROM data_store_rows WHERE table_id = ? ORDER BY created_at DESC, id DESC LIMIT ${DATA_STORE_ROW_CAP}
+         )`,
+        table.id,
+        table.id
+      );
+      const cntRow = await client.get<{ cnt: number | string | bigint }>(
+        'SELECT COUNT(*) AS cnt FROM data_store_rows WHERE table_id = ?',
+        table.id
+      );
+
+      return {
+        output: {
+          ...(input && typeof input === 'object' && !Array.isArray(input)
+            ? (input as Record<string, unknown>)
+            : {}),
+          tableId: table.id,
+          rowCount: dbNum(cntRow?.cnt),
+        },
+      };
+    }
+    case 'data_store_query': {
+      if (!client) {
+        throw new PermanentNodeError('Data Store Query requires a database client.');
+      }
+      const tableName = String(config.tableName || '').trim();
+      if (!tableName) {
+        throw new PermanentNodeError(
+          'Data Store Query requires a table name.',
+          'MISSING_TABLE_NAME'
+        );
+      }
+      const table = await client.get<{ id: string }>(
+        'SELECT id FROM data_store_tables WHERE workspace_id = ? AND name = ?',
+        workspaceId,
+        tableName
+      );
+      if (!table) {
+        throw new PermanentNodeError(
+          `Data store table "${tableName}" was not found in this workspace.`,
+          'DATA_STORE_TABLE_NOT_FOUND'
+        );
+      }
+
+      // Dialect-safe filtering: SQLite (json_extract) and Postgres (->>) JSON
+      // operators differ, so we fetch a bounded recent window (tables are
+      // capped at DATA_STORE_ROW_CAP rows) and filter in JS instead.
+      const rows = await client.all<{ id: string; data: unknown; created_at: string }>(
+        'SELECT id, data, created_at FROM data_store_rows WHERE table_id = ? ORDER BY created_at DESC, id DESC LIMIT ?',
+        table.id,
+        DATA_STORE_SCAN_WINDOW
+      );
+      const rawFilter = parseJsonMaybe(config.filter);
+      const filter =
+        rawFilter && typeof rawFilter === 'object' && !Array.isArray(rawFilter)
+          ? (rawFilter as Record<string, unknown>)
+          : {};
+      const parsedRows = rows.map((r) => ({
+        id: String(r.id),
+        data: parseJsonCol<Record<string, unknown>>(r.data, {}),
+        created_at: r.created_at,
+      }));
+      const matching = parsedRows.filter((r) =>
+        Object.entries(filter).every(([k, v]) => {
+          const val = r.data[k];
+          return Array.isArray(v) ? v.some((item) => item == val) : v == val;
+        })
+      );
+
+      const limit = Math.min(Math.max(Number(config.limit || 50) || 50, 1), 200);
+      const limited = matching.slice(0, limit);
+      const finalRows =
+        config.sortDesc === false ? [...limited].reverse() : limited;
+
+      return {
+        output: {
+          rows: finalRows,
+          count: matching.length,
         },
       };
     }
@@ -874,28 +1318,39 @@ export async function executeSingleNode(
 
     // ==================== INTEGRATIONS ====================
     case 'resend_email':
-      return { output: await executeResendNode(db, workspaceId, config) };
+      return { output: await executeResendNode(client as never, workspaceId, config) };
     case 'supabase_query':
-      return { output: await executeSupabaseNode(db, workspaceId, config) };
+      return { output: await executeSupabaseNode(client as never, workspaceId, config) };
     case 'slack_message':
-      return { output: await executeSlackNode(db, workspaceId, config) };
+      return { output: await executeSlackNode(client as never, workspaceId, config) };
     case 'discord_message':
-      return { output: await executeDiscordNode(db, workspaceId, config) };
+      return { output: await executeDiscordNode(client as never, workspaceId, config) };
     case 'google_sheets':
     case 'gmail_action':
-      return { output: await executeGoogleNode(db, workspaceId, nodeType, config) };
+      return { output: await executeGoogleNode(client as never, workspaceId, nodeType, config) };
     case 'microsoft_outlook':
     case 'microsoft_excel':
     case 'microsoft_sharepoint':
-      return { output: await executeMicrosoftNode(db, workspaceId, nodeType, config) };
+      return { output: await executeMicrosoftNode(client as never, workspaceId, nodeType, config) };
 
     default:
       throw new PermanentNodeError(`Unsupported node type "${nodeType}".`);
   }
 }
 
+// ---------------------------------------------------------------------------
+// Workflow execution engine
+// ---------------------------------------------------------------------------
+
+interface WaveResult {
+  node: WorkflowNode;
+  res: NodeRunResult | null;
+  suspended: SuspendExecutionSignal | null;
+  gate: GateSuspendSignal | null;
+}
+
 export async function runWorkflowExecution(
-  db: DatabaseSync,
+  db: DbClient | DatabaseSync,
   params: {
     executionId?: string;
     workspaceId: string;
@@ -909,40 +1364,145 @@ export async function runWorkflowExecution(
     existingSkippedNodes?: string[];
     startFromNodeId?: string;
     retryDelayBaseMs?: number;
+    /** F04 — set on sub-workflow child executions. */
+    parentExecutionId?: string;
   }
 ): Promise<ExecutionRecord> {
+  const client = toDbClient(db);
   const executionId = params.executionId || newId();
   const startedAt = nowIso();
   const startedMs = Date.now();
   const retryBaseMs = params.retryDelayBaseMs ?? 300;
 
+  // F08 — workflows in the trash never run.
+  const wfRow = await client.get<Record<string, unknown>>(
+    'SELECT * FROM workflows WHERE id = ? AND workspace_id = ?',
+    params.workflowId,
+    params.workspaceId
+  );
+  if (!wfRow) {
+    throw new Error('Workflow not found.');
+  }
+  if (wfRow.deleted_at !== null && wfRow.deleted_at !== undefined) {
+    throw new Error('Workflow is in trash');
+  }
+  const workflowName = String(wfRow.name || params.workflowId);
+
+  const existingRow = await client.get<{ id: string }>(
+    'SELECT id FROM executions WHERE id = ?',
+    executionId
+  );
+
+  // F09 — per-workflow concurrency limit + overflow policy. The columns are
+  // read via `SELECT *`, so pre-0002 local schemas simply run unlimited.
+  const rawMaxConcurrent = wfRow.max_concurrent_runs;
+  const maxConcurrent =
+    rawMaxConcurrent === null || rawMaxConcurrent === undefined || rawMaxConcurrent === ''
+      ? null
+      : Math.max(1, Number(rawMaxConcurrent) || 1);
+  const overflowPolicy = String(wfRow.overflow_policy || 'queue') === 'reject' ? 'reject' : 'queue';
+
+  if (maxConcurrent !== null) {
+    const activeRows = await client.all<{ id: string; status: string; checkpoint_state: unknown }>(
+      `SELECT id, status, checkpoint_state FROM executions
+       WHERE workflow_id = ? AND workspace_id = ? AND status IN ('queued', 'running', 'waiting')`,
+      params.workflowId,
+      params.workspaceId
+    );
+    // Running + waiting executions always count; 'queued' rows count only when
+    // they are NOT parked in the concurrency queue themselves.
+    const activeCount = activeRows.filter((r) => {
+      if (existingRow && r.id === executionId) return false;
+      if (r.status !== 'queued') return true;
+      const cp = parseJsonCol<{ type?: string }>(r.checkpoint_state, {});
+      return cp?.type !== 'concurrency_queue';
+    }).length;
+
+    if (activeCount >= maxConcurrent) {
+      if (existingRow || overflowPolicy === 'reject') {
+        // Resumed/retried/queue-started executions cannot be re-queued; the
+        // route surfaces this as HTTP 429.
+        throw new WorkflowConcurrencyError();
+      }
+      // overflow_policy = 'queue': park the execution; the dispatcher pass
+      // starts it as soon as the workflow has capacity again.
+      await client.run(
+        `INSERT INTO executions (id, workspace_id, workflow_id, workflow_version_id, trigger_type, trigger_data, status, checkpoint_state, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+        executionId,
+        params.workspaceId,
+        params.workflowId,
+        params.workflowVersionId,
+        params.triggerType,
+        JSON.stringify(redactSecrets(params.triggerData ?? {})),
+        JSON.stringify({ type: 'concurrency_queue' }),
+        startedAt
+      );
+      await logExecutionEvent(
+        client,
+        executionId,
+        params.workspaceId,
+        params.workflowId,
+        'queued',
+        params.triggerType,
+        null,
+        'info',
+        'execution_queued',
+        `Workflow concurrency limit (${maxConcurrent}) reached; execution queued.`
+      );
+      executionEventBus.emitStatus({
+        workspaceId: params.workspaceId,
+        workflowId: params.workflowId,
+        executionId,
+        status: 'queued',
+        triggerType: params.triggerType,
+      });
+      const queuedDetail = await getExecutionDetail(client, params.workspaceId, executionId);
+      return queuedDetail!;
+    }
+  }
+
   // Validate graph before executing
-  const connRows = db
-    .prepare('SELECT id FROM connections WHERE workspace_id = ?')
-    .all(params.workspaceId) as Array<{ id: string }>;
+  const connRows = await client.all<{ id: string }>(
+    'SELECT id FROM connections WHERE workspace_id = ?',
+    params.workspaceId
+  );
   const validation = validateWorkflowGraph(params.graph, {
     availableConnectionIds: new Set(connRows.map((c) => c.id)),
   });
 
   if (!validation.valid) {
     const errMsg = validation.errors.map((e) => e.message).join(' ');
-    db.prepare(
-      `INSERT OR REPLACE INTO executions (id, workspace_id, workflow_id, workflow_version_id, trigger_type, trigger_data, status, started_at, finished_at, duration_ms, error, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'failed', ?, ?, 0, ?, ?)`
-    ).run(
-      executionId,
-      params.workspaceId,
-      params.workflowId,
-      params.workflowVersionId,
-      params.triggerType,
-      JSON.stringify(redactSecrets(params.triggerData ?? {})),
-      startedAt,
-      startedAt,
-      JSON.stringify({ message: `Graph validation failed: ${errMsg}`, code: 'VALIDATION_FAILED' }),
-      startedAt
-    );
-    logExecutionEvent(
-      db,
+    const errorPayload = JSON.stringify({
+      message: `Graph validation failed: ${errMsg}`,
+      code: 'VALIDATION_FAILED',
+    });
+    if (!existingRow) {
+      await client.run(
+        `INSERT INTO executions (id, workspace_id, workflow_id, workflow_version_id, trigger_type, trigger_data, status, started_at, finished_at, duration_ms, error, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'failed', ?, ?, 0, ?, ?)`,
+        executionId,
+        params.workspaceId,
+        params.workflowId,
+        params.workflowVersionId,
+        params.triggerType,
+        JSON.stringify(redactSecrets(params.triggerData ?? {})),
+        startedAt,
+        startedAt,
+        errorPayload,
+        startedAt
+      );
+    } else {
+      await client.run(
+        `UPDATE executions SET status = 'failed', started_at = COALESCE(started_at, ?), finished_at = ?, duration_ms = 0, error = ?, resume_at = NULL, checkpoint_state = NULL WHERE id = ?`,
+        startedAt,
+        startedAt,
+        errorPayload,
+        executionId
+      );
+    }
+    await logExecutionEvent(
+      client,
       executionId,
       params.workspaceId,
       params.workflowId,
@@ -962,31 +1522,45 @@ export async function runWorkflowExecution(
       durationMs: 0,
       finishedAt: startedAt,
     });
-    return getExecutionDetail(db, params.workspaceId, executionId)!;
+    const failedDetail = await getExecutionDetail(client, params.workspaceId, executionId);
+    return failedDetail!;
   }
 
-  const existingRow = db
-    .prepare('SELECT id FROM executions WHERE id = ?')
-    .get(executionId) as { id: string } | undefined;
-
   if (!existingRow) {
-    db.prepare(
-      `INSERT INTO executions (id, workspace_id, workflow_id, workflow_version_id, trigger_type, trigger_data, status, started_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?)`
-    ).run(
-      executionId,
-      params.workspaceId,
-      params.workflowId,
-      params.workflowVersionId,
-      params.triggerType,
-      JSON.stringify(redactSecrets(params.triggerData ?? {})),
-      startedAt,
-      startedAt
-    );
+    if (params.parentExecutionId) {
+      await client.run(
+        `INSERT INTO executions (id, workspace_id, workflow_id, workflow_version_id, parent_execution_id, trigger_type, trigger_data, status, started_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?)`,
+        executionId,
+        params.workspaceId,
+        params.workflowId,
+        params.workflowVersionId,
+        params.parentExecutionId,
+        params.triggerType,
+        JSON.stringify(redactSecrets(params.triggerData ?? {})),
+        startedAt,
+        startedAt
+      );
+    } else {
+      await client.run(
+        `INSERT INTO executions (id, workspace_id, workflow_id, workflow_version_id, trigger_type, trigger_data, status, started_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?)`,
+        executionId,
+        params.workspaceId,
+        params.workflowId,
+        params.workflowVersionId,
+        params.triggerType,
+        JSON.stringify(redactSecrets(params.triggerData ?? {})),
+        startedAt,
+        startedAt
+      );
+    }
   } else {
-    db.prepare(
-      `UPDATE executions SET status = 'running', started_at = COALESCE(started_at, ?), resume_at = NULL, error = NULL WHERE id = ?`
-    ).run(startedAt, executionId);
+    await client.run(
+      `UPDATE executions SET status = 'running', started_at = COALESCE(started_at, ?), resume_at = NULL, error = NULL, checkpoint_state = NULL WHERE id = ?`,
+      startedAt,
+      executionId
+    );
   }
 
   executionEventBus.emitStatus({
@@ -997,8 +1571,8 @@ export async function runWorkflowExecution(
     triggerType: params.triggerType,
   });
 
-  logExecutionEvent(
-    db,
+  await logExecutionEvent(
+    client,
     executionId,
     params.workspaceId,
     params.workflowId,
@@ -1009,6 +1583,27 @@ export async function runWorkflowExecution(
     'execution_started',
     `Execution started via ${params.triggerType}.`
   );
+
+  // F05 — decrypt workspace environment variables once per execution; they are
+  // exposed to expressions as {{env.NAME}}. Missing table (pre-0002 local
+  // schema) simply yields an empty env map.
+  const envMap: Record<string, unknown> = {};
+  try {
+    const varRows = await client.all<{ name: string; encrypted_value: string }>(
+      'SELECT name, encrypted_value FROM workspace_variables WHERE workspace_id = ?',
+      params.workspaceId
+    );
+    for (const v of varRows) {
+      try {
+        const decrypted = decryptCredentialPayload(String(v.encrypted_value));
+        envMap[v.name] = decrypted.value !== undefined ? decrypted.value : decrypted;
+      } catch {
+        // Skip variables that cannot be decrypted with the current key.
+      }
+    }
+  } catch {
+    // workspace_variables table not present on legacy schemas — env stays empty.
+  }
 
   const nodeMap = new Map<string, WorkflowNode>(params.graph.nodes.map((n) => [n.id, n]));
   const incomingMap = new Map<string, WorkflowEdge[]>();
@@ -1030,6 +1625,7 @@ export async function runWorkflowExecution(
     trigger: params.triggerData ?? {},
     variables: { ...(params.graph.variables || {}) },
     nodeOutputs: { ...(params.existingNodeOutputs || {}) },
+    env: envMap,
     currentNodeId: '',
     startedAt,
     timezone: params.timezone || 'UTC',
@@ -1076,14 +1672,15 @@ export async function runWorkflowExecution(
 
     for (let idx = 0; idx < bounded.length; idx++) {
       // Check cancellation
-      const statusRow = db
-        .prepare('SELECT status FROM executions WHERE id = ?')
-        .get(executionId) as { status: string } | undefined;
+      const statusRow = await client.get<{ status: string }>(
+        'SELECT status FROM executions WHERE id = ?',
+        executionId
+      );
       if (statusRow?.status === 'cancelled') throw new ExecutionCancelledError();
 
       const item = bounded[idx];
       ctx.loop = { item, index: idx, total: bounded.length };
-      let currentPayload: unknown = item;
+      const currentPayload: unknown = item;
 
       for (const edge of bodyEdges) {
         const targetNode = nodeMap.get(edge.target);
@@ -1122,9 +1719,10 @@ export async function runWorkflowExecution(
     let attempt = 0;
     while (true) {
       attempt++;
-      const statusRow = db
-        .prepare('SELECT status FROM executions WHERE id = ?')
-        .get(executionId) as { status: string } | undefined;
+      const statusRow = await client.get<{ status: string }>(
+        'SELECT status FROM executions WHERE id = ?',
+        executionId
+      );
       if (statusRow?.status === 'cancelled') {
         throw new ExecutionCancelledError();
       }
@@ -1132,10 +1730,9 @@ export async function runWorkflowExecution(
       const stepId = newId();
       const stepStart = nowIso();
       const stepStartMs = Date.now();
-      db.prepare(
-        `INSERT INTO execution_steps (id, execution_id, workspace_id, node_id, node_type, node_label, status, input_data, attempt_number, started_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)`
-      ).run(
+      await client.run(
+        `INSERT INTO execution_steps (id, execution_id, workspace_id, node_id, node_type, node_label, status, input_data, attempt_number, started_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)`,
         stepId,
         executionId,
         params.workspaceId,
@@ -1144,6 +1741,7 @@ export async function runWorkflowExecution(
         nodeLabel,
         JSON.stringify(redactSecrets(input ?? {})),
         attempt,
+        stepStart,
         stepStart
       );
 
@@ -1154,6 +1752,7 @@ export async function runWorkflowExecution(
         nodes: ctx.nodeOutputs,
         loop: ctx.loop,
         vars: ctx.variables,
+        env: ctx.env,
       };
 
       try {
@@ -1173,19 +1772,33 @@ export async function runWorkflowExecution(
             input,
             branchInputs,
             scope,
-            params.workspaceId
+            params.workspaceId,
+            {
+              inlineShortWait: false,
+              execution: {
+                executionId,
+                workflowId: params.workflowId,
+                workflowVersionId: params.workflowVersionId,
+                triggerType: params.triggerType,
+                timezone: ctx.timezone,
+              },
+            }
           );
         }
 
         const stepEnd = nowIso();
         const dur = Date.now() - stepStartMs;
         nodeOpsCount++;
-        db.prepare(
-          `UPDATE execution_steps SET status = 'succeeded', output_data = ?, finished_at = ?, duration_ms = ? WHERE id = ?`
-        ).run(JSON.stringify(redactSecrets(res.output ?? {})), stepEnd, dur, stepId);
+        await client.run(
+          `UPDATE execution_steps SET status = 'succeeded', output_data = ?, finished_at = ?, duration_ms = ? WHERE id = ?`,
+          JSON.stringify(redactSecrets(res.output ?? {})),
+          stepEnd,
+          dur,
+          stepId
+        );
 
-        logExecutionEvent(
-          db,
+        await logExecutionEvent(
+          client,
           executionId,
           params.workspaceId,
           params.workflowId,
@@ -1198,11 +1811,16 @@ export async function runWorkflowExecution(
         );
         return res;
       } catch (err) {
-        if (err instanceof SuspendExecutionSignal) {
+        if (err instanceof SuspendExecutionSignal || err instanceof GateSuspendSignal) {
           const dur = Date.now() - stepStartMs;
-          db.prepare(
-            `UPDATE execution_steps SET status = 'waiting', output_data = ?, finished_at = ?, duration_ms = ? WHERE id = ?`
-          ).run(JSON.stringify(err.nodeOutput), nowIso(), dur, stepId);
+          const suspendOutput = (err as SuspendExecutionSignal | GateSuspendSignal).nodeOutput;
+          await client.run(
+            `UPDATE execution_steps SET status = 'waiting', output_data = ?, finished_at = ?, duration_ms = ? WHERE id = ?`,
+            JSON.stringify(suspendOutput),
+            nowIso(),
+            dur,
+            stepId
+          );
           throw err;
         }
 
@@ -1215,9 +1833,13 @@ export async function runWorkflowExecution(
               ? err.code
               : 'NODE_EXECUTION_ERROR';
 
-        db.prepare(
-          `UPDATE execution_steps SET status = 'failed', finished_at = ?, duration_ms = ?, error = ? WHERE id = ?`
-        ).run(nowIso(), dur, JSON.stringify({ message: msg, code }), stepId);
+        await client.run(
+          `UPDATE execution_steps SET status = 'failed', finished_at = ?, duration_ms = ?, error = ? WHERE id = ?`,
+          nowIso(),
+          dur,
+          JSON.stringify({ message: msg, code }),
+          stepId
+        );
 
         const isPermanent =
           err instanceof PermanentNodeError ||
@@ -1229,8 +1851,8 @@ export async function runWorkflowExecution(
           const backoffMs = retryAfter
             ? retryAfter * 1000
             : retryBaseMs * Math.pow(2, attempt - 1) + Math.floor(Math.random() * 100);
-          logExecutionEvent(
-            db,
+          await logExecutionEvent(
+            client,
             executionId,
             params.workspaceId,
             params.workflowId,
@@ -1245,8 +1867,8 @@ export async function runWorkflowExecution(
           continue;
         }
 
-        logExecutionEvent(
-          db,
+        await logExecutionEvent(
+          client,
           executionId,
           params.workspaceId,
           params.workflowId,
@@ -1266,9 +1888,10 @@ export async function runWorkflowExecution(
     // Process wave by wave until all reachable nodes complete, skip, suspend, or terminate
     let terminateEarly = false;
     while (!terminateEarly) {
-      const statusRow = db
-        .prepare('SELECT status FROM executions WHERE id = ?')
-        .get(executionId) as { status: string } | undefined;
+      const statusRow = await client.get<{ status: string }>(
+        'SELECT status FROM executions WHERE id = ?',
+        executionId
+      );
       if (statusRow?.status === 'cancelled') {
         throw new ExecutionCancelledError();
       }
@@ -1307,16 +1930,16 @@ export async function runWorkflowExecution(
           for (const outE of outgoingMap.get(node.id) || []) {
             disabledEdges.add(outE.id);
           }
-          db.prepare(
-            `INSERT INTO execution_steps (id, execution_id, workspace_id, node_id, node_type, node_label, status, attempt_number)
-             VALUES (?, ?, ?, ?, ?, ?, 'skipped', 1)`
-          ).run(
+          await client.run(
+            `INSERT INTO execution_steps (id, execution_id, workspace_id, node_id, node_type, node_label, status, attempt_number, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, 'skipped', 1, ?)`,
             newId(),
             executionId,
             params.workspaceId,
             node.id,
             node.data?.nodeType || node.type,
-            node.data?.label || node.id
+            node.data?.label || node.id,
+            nowIso()
           );
           progressedSkip = true;
           continue;
@@ -1332,7 +1955,7 @@ export async function runWorkflowExecution(
 
       // Controlled parallel execution of ready nodes in this wave
       const waveResults = await Promise.all(
-        readyNodes.map(async (node) => {
+        readyNodes.map(async (node): Promise<WaveResult> => {
           const inEdges = incomingMap.get(node.id) || [];
           const activeIncoming = inEdges.filter(
             (e) => activeEdges.has(e.id) && completed.has(e.source)
@@ -1348,17 +1971,108 @@ export async function runWorkflowExecution(
 
           try {
             const res = await executeNodeWithRetry(node, primaryInput, branchInputs);
-            return { node, res, suspended: null as SuspendExecutionSignal | null };
+            return { node, res, suspended: null, gate: null };
           } catch (err) {
             if (err instanceof SuspendExecutionSignal) {
-              return { node, res: null, suspended: err };
+              return { node, res: null, suspended: err, gate: null };
+            }
+            if (err instanceof GateSuspendSignal) {
+              return { node, res: null, suspended: null, gate: err };
             }
             throw err;
           }
         })
       );
 
-      for (const { node, res, suspended } of waveResults) {
+      for (const { node, res, suspended, gate } of waveResults) {
+        // F03 — approval gate: park the execution for a manual decision.
+        if (gate) {
+          completed.add(node.id);
+          ctx.nodeOutputs[node.id] = gate.nodeOutput;
+          for (const outE of outgoingMap.get(node.id) || []) {
+            activeEdges.add(outE.id);
+          }
+          const checkpoint = {
+            type: 'approval_gate',
+            gateId: gate.gateId,
+            gateNodeId: gate.gateNodeId,
+            nodeOutputs: ctx.nodeOutputs,
+            skippedNodes: [...skipped],
+          };
+          await client.run(
+            `UPDATE executions SET status = 'waiting', resume_at = NULL, checkpoint_state = ? WHERE id = ?`,
+            JSON.stringify(checkpoint),
+            executionId
+          );
+          const nodeLabel = node.data?.label || gate.gateNodeId;
+          await logExecutionEvent(
+            client,
+            executionId,
+            params.workspaceId,
+            params.workflowId,
+            'waiting',
+            params.triggerType,
+            node.id,
+            'info',
+            'gate_pending',
+            `Execution parked at approval gate "${nodeLabel}"; awaiting decision from ${gate.approverEmail}.`,
+            { gateId: gate.gateId, approverEmail: gate.approverEmail }
+          );
+          executionEventBus.emitStatus({
+            workspaceId: params.workspaceId,
+            workflowId: params.workflowId,
+            executionId,
+            status: 'waiting',
+            triggerType: params.triggerType,
+          });
+          await incrementWorkspaceUsage(client, params.workspaceId, 0, nodeOpsCount);
+
+          // F07 — in-app notification (best effort; table ships with 0002).
+          try {
+            await createInAppNotification(
+              client,
+              params.workspaceId,
+              'gate_pending',
+              `Approval needed: ${workflowName}`,
+              `Workflow "${workflowName}" is waiting for your approval at "${nodeLabel}".`,
+              `#/executions/${executionId}`
+            );
+          } catch {
+            // in_app_notifications table not present on legacy schemas.
+          }
+
+          // Approval email — the raw token exists ONLY in these links.
+          try {
+            const appUrl = process.env.APP_URL?.trim() || 'http://localhost:3000';
+            await sendGateDecisionEmail({
+              to: gate.approverEmail,
+              workflowName,
+              nodeName: String(nodeLabel),
+              approveUrl: `${appUrl}/#/gate/${gate.rawToken}?action=approve`,
+              rejectUrl: `${appUrl}/#/gate/${gate.rawToken}?action=reject`,
+              note: gate.note,
+              db: client,
+              workspaceId: params.workspaceId,
+            });
+          } catch (err) {
+            await logExecutionEvent(
+              client,
+              executionId,
+              params.workspaceId,
+              params.workflowId,
+              'waiting',
+              params.triggerType,
+              node.id,
+              'warn',
+              'gate_email_failed',
+              `Approval email to ${gate.approverEmail} could not be sent: ${err instanceof Error ? err.message : 'unknown error'}`
+            ).catch(() => undefined);
+          }
+
+          const gateDetail = await getExecutionDetail(client, params.workspaceId, executionId);
+          return gateDetail!;
+        }
+
         if (suspended) {
           completed.add(node.id);
           ctx.nodeOutputs[node.id] = suspended.nodeOutput;
@@ -1369,11 +2083,14 @@ export async function runWorkflowExecution(
             nodeOutputs: ctx.nodeOutputs,
             skippedNodes: [...skipped],
           };
-          db.prepare(
-            `UPDATE executions SET status = 'waiting', resume_at = ?, checkpoint_state = ? WHERE id = ?`
-          ).run(suspended.resumeAt, JSON.stringify(checkpoint), executionId);
-          logExecutionEvent(
-            db,
+          await client.run(
+            `UPDATE executions SET status = 'waiting', resume_at = ?, checkpoint_state = ? WHERE id = ?`,
+            suspended.resumeAt,
+            JSON.stringify(checkpoint),
+            executionId
+          );
+          await logExecutionEvent(
+            client,
             executionId,
             params.workspaceId,
             params.workflowId,
@@ -1391,8 +2108,9 @@ export async function runWorkflowExecution(
             status: 'waiting',
             triggerType: params.triggerType,
           });
-          incrementWorkspaceUsage(db, params.workspaceId, 0, nodeOpsCount);
-          return getExecutionDetail(db, params.workspaceId, executionId)!;
+          await incrementWorkspaceUsage(client, params.workspaceId, 0, nodeOpsCount);
+          const waitingDetail = await getExecutionDetail(client, params.workspaceId, executionId);
+          return waitingDetail!;
         }
 
         if (!res) continue;
@@ -1420,12 +2138,15 @@ export async function runWorkflowExecution(
 
     const finishedAt = nowIso();
     const totalDuration = Date.now() - startedMs;
-    db.prepare(
-      `UPDATE executions SET status = 'succeeded', finished_at = ?, duration_ms = ?, checkpoint_state = NULL WHERE id = ?`
-    ).run(finishedAt, totalDuration, executionId);
+    await client.run(
+      `UPDATE executions SET status = 'succeeded', finished_at = ?, duration_ms = ?, checkpoint_state = NULL WHERE id = ?`,
+      finishedAt,
+      totalDuration,
+      executionId
+    );
 
-    logExecutionEvent(
-      db,
+    await logExecutionEvent(
+      client,
       executionId,
       params.workspaceId,
       params.workflowId,
@@ -1445,10 +2166,24 @@ export async function runWorkflowExecution(
       durationMs: totalDuration,
       finishedAt,
     });
-    incrementWorkspaceUsage(db, params.workspaceId, existingRow ? 0 : 1, nodeOpsCount);
+    await incrementWorkspaceUsage(client, params.workspaceId, existingRow ? 0 : 1, nodeOpsCount);
+
+    // F07 — in-app notification for every successful execution (best effort).
+    try {
+      await createInAppNotification(
+        client,
+        params.workspaceId,
+        'execution_succeeded',
+        `Workflow succeeded: ${workflowName}`,
+        `Execution ${executionId} completed in ${totalDuration}ms.`,
+        `#/executions/${executionId}`
+      );
+    } catch {
+      // in_app_notifications table not present on legacy schemas.
+    }
 
     if (params.graph.settings?.notifyOnSuccess) {
-      await sendWorkspaceNotification(db, {
+      await sendWorkspaceNotification(client, {
         workspaceId: params.workspaceId,
         notificationType: 'execution_succeeded',
         subject: `Flow Studio: Workflow execution succeeded`,
@@ -1460,11 +2195,14 @@ export async function runWorkflowExecution(
     if (err instanceof ExecutionCancelledError) {
       const finishedAt = nowIso();
       const totalDuration = Date.now() - startedMs;
-      db.prepare(
-        `UPDATE executions SET status = 'cancelled', finished_at = ?, duration_ms = ? WHERE id = ?`
-      ).run(finishedAt, totalDuration, executionId);
-      logExecutionEvent(
-        db,
+      await client.run(
+        `UPDATE executions SET status = 'cancelled', finished_at = ?, duration_ms = ? WHERE id = ?`,
+        finishedAt,
+        totalDuration,
+        executionId
+      );
+      await logExecutionEvent(
+        client,
         executionId,
         params.workspaceId,
         params.workflowId,
@@ -1484,7 +2222,8 @@ export async function runWorkflowExecution(
         durationMs: totalDuration,
         finishedAt,
       });
-      return getExecutionDetail(db, params.workspaceId, executionId)!;
+      const cancelledDetail = await getExecutionDetail(client, params.workspaceId, executionId);
+      return cancelledDetail!;
     }
 
     const finishedAt = nowIso();
@@ -1492,9 +2231,8 @@ export async function runWorkflowExecution(
     const message = err instanceof Error ? err.message : 'Execution failed.';
     const errorPayload = { message, nodeId: ctx.currentNodeId || undefined };
 
-    db.prepare(
-      `UPDATE executions SET status = 'failed', finished_at = ?, duration_ms = ?, error = ?, checkpoint_state = ? WHERE id = ?`
-    ).run(
+    await client.run(
+      `UPDATE executions SET status = 'failed', finished_at = ?, duration_ms = ?, error = ?, checkpoint_state = ? WHERE id = ?`,
       finishedAt,
       totalDuration,
       JSON.stringify(errorPayload),
@@ -1504,8 +2242,8 @@ export async function runWorkflowExecution(
       }),
       executionId
     );
-    logExecutionEvent(
-      db,
+    await logExecutionEvent(
+      client,
       executionId,
       params.workspaceId,
       params.workflowId,
@@ -1525,9 +2263,23 @@ export async function runWorkflowExecution(
       durationMs: totalDuration,
       finishedAt,
     });
-    incrementWorkspaceUsage(db, params.workspaceId, existingRow ? 0 : 1, nodeOpsCount);
+    await incrementWorkspaceUsage(client, params.workspaceId, existingRow ? 0 : 1, nodeOpsCount);
 
-    await sendWorkspaceNotification(db, {
+    // F07 — in-app notification for every failed execution (best effort).
+    try {
+      await createInAppNotification(
+        client,
+        params.workspaceId,
+        'execution_failed',
+        `Workflow failed: ${workflowName}`,
+        `Execution ${executionId} failed${ctx.currentNodeId ? ` at node ${ctx.currentNodeId}` : ''}: ${message}`,
+        `#/executions/${executionId}`
+      );
+    } catch {
+      // in_app_notifications table not present on legacy schemas.
+    }
+
+    await sendWorkspaceNotification(client, {
       workspaceId: params.workspaceId,
       notificationType: 'execution_failed',
       subject: `Flow Studio Alert: Workflow execution failed`,
@@ -1536,34 +2288,25 @@ export async function runWorkflowExecution(
     });
   }
 
-  return getExecutionDetail(db, params.workspaceId, executionId)!;
+  const finalDetail = await getExecutionDetail(client, params.workspaceId, executionId);
+  return finalDetail!;
 }
 
-export function getExecutionDetail(
-  db: DatabaseSync,
-  workspaceId: string,
-  executionId: string
-): ExecutionRecord | null {
-  const row = db
-    .prepare(
-      `SELECT e.*, w.name AS workflow_name, v.graph_definition
-       FROM executions e
-       JOIN workflows w ON w.id = e.workflow_id
-       JOIN workflow_versions v ON v.id = e.workflow_version_id
-       WHERE e.id = ? AND e.workspace_id = ?`
-    )
-    .get(executionId, workspaceId) as Record<string, unknown> | undefined;
+// ---------------------------------------------------------------------------
+// Execution detail
+// ---------------------------------------------------------------------------
 
-  if (!row) return null;
+const EXECUTION_DETAIL_SQL = `SELECT e.*, w.name AS workflow_name, v.graph_definition
+  FROM executions e
+  JOIN workflows w ON w.id = e.workflow_id
+  JOIN workflow_versions v ON v.id = e.workflow_version_id
+  WHERE e.id = ? AND e.workspace_id = ?`;
 
-  const steps = db
-    .prepare('SELECT * FROM execution_steps WHERE execution_id = ? ORDER BY rowid ASC')
-    .all(executionId) as Array<Record<string, unknown>>;
-
-  const events = db
-    .prepare('SELECT * FROM execution_events WHERE execution_id = ? ORDER BY rowid ASC')
-    .all(executionId) as Array<Record<string, unknown>>;
-
+function mapExecutionDetail(
+  row: Record<string, unknown>,
+  steps: Array<Record<string, unknown>>,
+  events: Array<Record<string, unknown>>
+): ExecutionRecord {
   return {
     id: String(row.id),
     workspace_id: String(row.workspace_id),
@@ -1571,15 +2314,15 @@ export function getExecutionDetail(
     workflow_name: String(row.workflow_name || ''),
     workflow_version_id: String(row.workflow_version_id),
     trigger_type: String(row.trigger_type),
-    trigger_data: parseJsonMaybe(row.trigger_data),
+    trigger_data: parseJsonCol<unknown>(row.trigger_data, {}),
     status: row.status as ExecutionRecord['status'],
     started_at: row.started_at ? String(row.started_at) : null,
     finished_at: row.finished_at ? String(row.finished_at) : null,
-    duration_ms: row.duration_ms !== null ? Number(row.duration_ms) : null,
+    duration_ms: row.duration_ms !== null && row.duration_ms !== undefined ? Number(row.duration_ms) : null,
     resume_at: row.resume_at ? String(row.resume_at) : null,
-    error: row.error ? (parseJsonMaybe(row.error) as ExecutionRecord['error']) : null,
+    error: row.error ? (parseJsonCol<ExecutionRecord['error']>(row.error, null) as ExecutionRecord['error']) : null,
     created_at: String(row.created_at),
-    graph_snapshot: parseJsonMaybe(row.graph_definition) as WorkflowGraph,
+    graph_snapshot: parseJsonCol<WorkflowGraph>(row.graph_definition, { nodes: [], edges: [] }),
     steps: steps.map((s) => ({
       id: String(s.id),
       execution_id: String(s.execution_id),
@@ -1587,13 +2330,13 @@ export function getExecutionDetail(
       node_type: String(s.node_type),
       node_label: String(s.node_label || ''),
       status: s.status as NodeStepStatus,
-      input_data: s.input_data ? parseJsonMaybe(s.input_data) : null,
-      output_data: s.output_data ? parseJsonMaybe(s.output_data) : null,
+      input_data: s.input_data ? parseJsonCol<unknown>(s.input_data, null) : null,
+      output_data: s.output_data ? parseJsonCol<unknown>(s.output_data, null) : null,
       attempt_number: Number(s.attempt_number || 1),
       started_at: s.started_at ? String(s.started_at) : null,
       finished_at: s.finished_at ? String(s.finished_at) : null,
-      duration_ms: s.duration_ms !== null ? Number(s.duration_ms) : null,
-      error: s.error ? (parseJsonMaybe(s.error) as { message: string; code?: string }) : null,
+      duration_ms: s.duration_ms !== null && s.duration_ms !== undefined ? Number(s.duration_ms) : null,
+      error: s.error ? (parseJsonCol<{ message: string; code?: string }>(s.error, { message: 'Unknown error' })) : null,
     })),
     events: events.map((ev) => ({
       id: String(ev.id),
@@ -1602,45 +2345,184 @@ export function getExecutionDetail(
       severity: ev.severity as 'info' | 'warn' | 'error',
       event_type: String(ev.event_type),
       message: String(ev.message),
-      metadata: (parseJsonMaybe(ev.metadata) as Record<string, unknown>) || {},
+      metadata: (parseJsonCol<Record<string, unknown>>(ev.metadata, {}) as Record<string, unknown>) || {},
       created_at: String(ev.created_at),
     })),
   };
 }
 
-export async function resumeOrRetryExecution(
+/**
+ * Load an execution with steps + events. Async when given a `DbClient`
+ * (Next.js port); the legacy sync `DatabaseSync` overload keeps the Express
+ * server's non-awaited call sites working until it is deleted.
+ */
+export function getExecutionDetail(
   db: DatabaseSync,
   workspaceId: string,
   executionId: string
+): ExecutionRecord | null;
+export function getExecutionDetail(
+  db: DbClient,
+  workspaceId: string,
+  executionId: string
+): Promise<ExecutionRecord | null>;
+export function getExecutionDetail(
+  db: DbClient | DatabaseSync,
+  workspaceId: string,
+  executionId: string
+): ExecutionRecord | null | Promise<ExecutionRecord | null> {
+  if (isLegacySyncDb(db)) {
+    const row = db
+      .prepare(EXECUTION_DETAIL_SQL)
+      .get(executionId, workspaceId) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const steps = db
+      .prepare('SELECT * FROM execution_steps WHERE execution_id = ? ORDER BY rowid ASC')
+      .all(executionId) as Array<Record<string, unknown>>;
+    const events = db
+      .prepare('SELECT * FROM execution_events WHERE execution_id = ? ORDER BY rowid ASC')
+      .all(executionId) as Array<Record<string, unknown>>;
+    return mapExecutionDetail(row, steps, events);
+  }
+
+  const client = db as DbClient;
+  return (async () => {
+    const row = await client.get<Record<string, unknown>>(EXECUTION_DETAIL_SQL, executionId, workspaceId);
+    if (!row) return null;
+    const steps = await client.all<Record<string, unknown>>(
+      'SELECT * FROM execution_steps WHERE execution_id = ? ORDER BY created_at ASC, id ASC',
+      executionId
+    );
+    const events = await client.all<Record<string, unknown>>(
+      'SELECT * FROM execution_events WHERE execution_id = ? ORDER BY created_at ASC, id ASC',
+      executionId
+    );
+    return mapExecutionDetail(row, steps, events);
+  })();
+}
+
+// ---------------------------------------------------------------------------
+// Resume / retry
+// ---------------------------------------------------------------------------
+
+/** F03 — resume payload for an execution parked at an approval gate. */
+export interface ExecutionResumeInput {
+  gateNodeId?: string;
+  decision?: 'approve' | 'reject';
+}
+
+export async function resumeOrRetryExecution(
+  db: DbClient | DatabaseSync,
+  workspaceId: string,
+  executionId: string,
+  resumeInput?: ExecutionResumeInput
 ): Promise<ExecutionRecord> {
-  const row = db
-    .prepare(
-      `SELECT e.*, v.graph_definition
-       FROM executions e
-       JOIN workflow_versions v ON v.id = e.workflow_version_id
-       WHERE e.id = ? AND e.workspace_id = ?`
-    )
-    .get(executionId, workspaceId) as Record<string, unknown> | undefined;
+  const client = toDbClient(db);
+  const row = await client.get<Record<string, unknown>>(
+    `SELECT e.*, v.graph_definition
+     FROM executions e
+     JOIN workflow_versions v ON v.id = e.workflow_version_id
+     WHERE e.id = ? AND e.workspace_id = ?`,
+    executionId,
+    workspaceId
+  );
 
   if (!row) {
     throw new Error('Execution not found.');
   }
-  const graph = JSON.parse(String(row.graph_definition)) as WorkflowGraph;
+  const graph = parseJsonCol<WorkflowGraph>(row.graph_definition, { nodes: [], edges: [] });
   const checkpoint = row.checkpoint_state
-    ? (JSON.parse(String(row.checkpoint_state)) as {
+    ? parseJsonCol<{
+        type?: string;
         nodeOutputs?: Record<string, unknown>;
         skippedNodes?: string[];
-      })
+        gateId?: string;
+        gateNodeId?: string;
+      }>(row.checkpoint_state, {})
     : {};
 
-  return runWorkflowExecution(db, {
+  // F03 — executions parked at an approval gate resume via an explicit decision.
+  if (checkpoint.type === 'approval_gate') {
+    const decision = resumeInput?.decision;
+    const gateNodeId = resumeInput?.gateNodeId || checkpoint.gateNodeId || '';
+    if (decision !== 'approve' && decision !== 'reject') {
+      throw new Error(
+        'Execution is parked at an approval gate and requires a decision (approve or reject).'
+      );
+    }
+
+    const gateNode = graph.nodes.find((n) => n.id === gateNodeId);
+    const gateLabel = String(
+      gateNode?.data?.label || gateNode?.data?.nodeType || gateNodeId || 'approval gate'
+    );
+
+    if (decision === 'reject') {
+      const finishedAt = nowIso();
+      const startedMs = row.started_at ? Date.parse(String(row.started_at)) : NaN;
+      const durationMs = Number.isNaN(startedMs) ? 0 : Math.max(0, Date.now() - startedMs);
+      await client.run(
+        `UPDATE executions SET status = 'cancelled', finished_at = ?, duration_ms = ?, error = ?, checkpoint_state = NULL WHERE id = ?`,
+        finishedAt,
+        durationMs,
+        JSON.stringify({ message: `Rejected at approval gate "${gateLabel}"` }),
+        executionId
+      );
+      await logExecutionEvent(
+        client,
+        executionId,
+        workspaceId,
+        String(row.workflow_id),
+        'cancelled',
+        String(row.trigger_type),
+        gateNodeId || null,
+        'warn',
+        'gate_rejected',
+        `Execution rejected at approval gate "${gateLabel}".`
+      );
+      executionEventBus.emitStatus({
+        workspaceId,
+        workflowId: String(row.workflow_id),
+        executionId,
+        status: 'cancelled',
+        triggerType: String(row.trigger_type),
+        durationMs,
+        finishedAt,
+      });
+      const rejectedDetail = await getExecutionDetail(client, workspaceId, executionId);
+      return rejectedDetail!;
+    }
+
+    // Approve: inject the gate decision as the gate node's output and continue
+    // downstream (the gate node is already complete in the checkpoint).
+    const nodeOutputs: Record<string, unknown> = { ...(checkpoint.nodeOutputs || {}) };
+    if (gateNodeId) {
+      nodeOutputs[gateNodeId] = {
+        gate: 'approved',
+        decision: 'approve',
+        approvedAt: nowIso(),
+      };
+    }
+    return runWorkflowExecution(client, {
+      executionId,
+      workspaceId,
+      workflowId: String(row.workflow_id),
+      workflowVersionId: String(row.workflow_version_id),
+      graph,
+      triggerType: String(row.trigger_type),
+      triggerData: parseJsonCol<unknown>(row.trigger_data, {}),
+      existingNodeOutputs: nodeOutputs,
+      existingSkippedNodes: checkpoint.skippedNodes || [],
+    });
+  }
+
+  return runWorkflowExecution(client, {
     executionId,
     workspaceId,
     workflowId: String(row.workflow_id),
     workflowVersionId: String(row.workflow_version_id),
     graph,
     triggerType: String(row.trigger_type),
-    triggerData: parseJsonMaybe(row.trigger_data),
+    triggerData: parseJsonCol<unknown>(row.trigger_data, {}),
     existingNodeOutputs: checkpoint.nodeOutputs || {},
     existingSkippedNodes: checkpoint.skippedNodes || [],
   });

@@ -99,6 +99,22 @@ export const GLOBAL_NAVIGATION_COMMANDS: CommandPaletteItem[] = [
     actionId: 'toggle_theme',
     keywords: ['dark', 'light', 'mode', 'appearance'],
   },
+  {
+    id: 'action-go-data-store',
+    label: 'Go to Data Store',
+    description: 'Browse saved data tables and appended workflow rows',
+    category: 'Actions',
+    path: '/data-store',
+    keywords: ['data', 'store', 'rows', 'tables', 'database', 'storage'],
+  },
+  {
+    id: 'action-go-trash',
+    label: 'Go to Trash',
+    description: 'Restore or permanently delete soft-deleted workflows',
+    category: 'Actions',
+    path: '/workflows?view=trash',
+    keywords: ['trash', 'deleted', 'bin', 'restore', 'purge', 'recycle'],
+  },
 ];
 
 export const NAVIGATION_CHORD_MAP: Record<string, string> = {

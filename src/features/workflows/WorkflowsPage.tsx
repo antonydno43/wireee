@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
   FolderPlus,
@@ -8,6 +10,7 @@ import {
   Play,
   Plus,
   Power,
+  RotateCcw,
   Search,
   Star,
   Tag,
@@ -30,7 +33,6 @@ import {
 } from '../../core/workflow-bulk';
 import {
   SUGGESTED_WORKFLOW_TAGS,
-  filterAndSortWorkflows,
   getAllWorkflowTags,
   normalizeWorkflowTags,
 } from '../../core/workflow-filters';
@@ -48,6 +50,19 @@ interface FolderItem {
   name: string;
 }
 
+interface TrashedWorkflowItem {
+  id: string;
+  name: string;
+  description: string;
+  status: string;
+  tags?: string[];
+  created_at: string;
+  updated_at: string;
+  deleted_at: string;
+}
+
+const WORKFLOWS_PAGE_SIZE = 50;
+
 export function WorkflowsPage() {
   const { navigate, search } = useRouter();
   const { addToast } = useAppStore();
@@ -55,12 +70,26 @@ export function WorkflowsPage() {
   const [workflows, setWorkflows] = useState<WorkflowRecord[]>([]);
   const [folders, setFolders] = useState<FolderItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchInput, setSearchInput] = useState('');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'draft' | 'inactive' | 'archived'>('all');
   const [tagFilter, setTagFilter] = useState<string>('all');
   const [folderFilter, setFolderFilter] = useState<string>('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
-  const [sortBy, setSortBy] = useState<'updated' | 'name'>('updated');
+  const [sortBy, setSortBy] = useState<'updated' | 'name' | 'created'>('updated');
+  const [page, setPage] = useState(1);
+  const [totalWorkflows, setTotalWorkflows] = useState(0);
+  const [tagCatalog, setTagCatalog] = useState<string[]>([]);
+
+  // F08 — trash view state ('active' | 'trash' list views).
+  const [viewMode, setViewMode] = useState<'active' | 'trash'>(() =>
+    new URLSearchParams(search).get('view') === 'trash' ? 'trash' : 'active'
+  );
+  const [trashed, setTrashed] = useState<TrashedWorkflowItem[]>([]);
+  const [trashLoading, setTrashLoading] = useState(true);
+  const [restoreBusyId, setRestoreBusyId] = useState<string | null>(null);
+  const [purgeTarget, setPurgeTarget] = useState<TrashedWorkflowItem | null>(null);
+  const [purging, setPurging] = useState(false);
 
   const [createModalOpen, setCreateModalOpen] = useState(() => new URLSearchParams(search).get('new') === '1');
 
@@ -72,6 +101,22 @@ export function WorkflowsPage() {
       setCreateModalOpen(true);
     }
   }, [search]);
+
+  // Deep links (#/workflows?view=trash, e.g. from the command palette) switch
+  // the list view; navigating to plain /workflows returns to the active list.
+  useEffect(() => {
+    const view = new URLSearchParams(search).get('view');
+    setViewMode(view === 'trash' ? 'trash' : 'active');
+  }, [search]);
+
+  // E2 — debounce the search input (300ms) before querying the server.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setQuery(searchInput);
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newFolderId, setNewFolderId] = useState('');
@@ -111,8 +156,28 @@ export function WorkflowsPage() {
     setLoading(true);
     setStatsLoading(true);
     try {
+      // E2 — server-side search / filters / sort / pagination.
+      const wfParams = new URLSearchParams();
+      if (query.trim()) wfParams.set('search', query.trim());
+      wfParams.set(
+        'sort',
+        sortBy === 'name' ? 'name' : sortBy === 'created' ? 'created_at' : 'updated_at'
+      );
+      wfParams.set('dir', sortBy === 'name' ? 'asc' : 'desc');
+      wfParams.set('page', String(page));
+      wfParams.set('pageSize', String(WORKFLOWS_PAGE_SIZE));
+      if (statusFilter !== 'all') wfParams.set('status', statusFilter);
+      if (tagFilter !== 'all') wfParams.set('tag', tagFilter);
+      if (folderFilter !== 'all') wfParams.set('folder_id', folderFilter);
+      if (onlyFavorites) wfParams.set('favorite', 'true');
+
       const [wfRes, folderRes, statsRes] = await Promise.all([
-        apiFetch<{ workflows: WorkflowRecord[] }>('/api/workflows'),
+        apiFetch<{
+          workflows: WorkflowRecord[];
+          page?: number;
+          page_size?: number;
+          total?: number;
+        }>(`/api/workflows?${wfParams.toString()}`),
         apiFetch<{ folders: FolderItem[] }>('/api/folders'),
         apiFetch<WorkflowsOverviewStats>('/api/workflows/stats').catch((err) => {
           setStatsError(err instanceof Error ? err.message : 'Failed to load workflow stats.');
@@ -120,6 +185,27 @@ export function WorkflowsPage() {
         }),
       ]);
       setWorkflows(wfRes.workflows);
+      setTotalWorkflows(
+        typeof wfRes.total === 'number' && wfRes.total >= 0
+          ? wfRes.total
+          : wfRes.workflows.length
+      );
+      // Follow server-side page clamping (e.g. after deletions shrink pages).
+      if (typeof wfRes.page === 'number' && wfRes.page >= 1 && wfRes.page !== page) {
+        setPage(wfRes.page);
+      }
+      // Keep the tag catalog complete even when the current page (or a
+      // tag-filtered result) only carries a subset of workspace tags.
+      const pageTags = getAllWorkflowTags(wfRes.workflows);
+      if (pageTags.length > 0) {
+        setTagCatalog((prev) => {
+          const seen = new Map(prev.map((t) => [t.toLowerCase(), t]));
+          for (const tag of pageTags) {
+            if (!seen.has(tag.toLowerCase())) seen.set(tag.toLowerCase(), tag);
+          }
+          return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
+        });
+      }
       setFolders(folderRes.folders);
       if (statsRes) {
         setStats(statsRes);
@@ -136,24 +222,84 @@ export function WorkflowsPage() {
       setLoading(false);
       setStatsLoading(false);
     }
-  }, [addToast]);
+  }, [page, query, statusFilter, tagFilter, folderFilter, onlyFavorites, sortBy, addToast]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  const availableTags = useMemo(() => getAllWorkflowTags(workflows), [workflows]);
+  // F08 — trashed workflows (soft-deleted via DELETE /api/workflows/[id]).
+  const loadTrash = useCallback(async () => {
+    setTrashLoading(true);
+    try {
+      const res = await apiFetch<{ workflows: TrashedWorkflowItem[] }>(
+        '/api/workflows/trash/list'
+      );
+      setTrashed(res.workflows || []);
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Failed to load trash',
+        message: err instanceof Error ? err.message : 'Unknown error',
+      });
+      setTrashed([]);
+    } finally {
+      setTrashLoading(false);
+    }
+  }, [addToast]);
 
-  const filtered = useMemo(() => {
-    return filterAndSortWorkflows(workflows, {
-      query,
-      status: statusFilter,
-      tag: tagFilter,
-      folderId: folderFilter,
-      onlyFavorites,
-      sortBy,
-    });
-  }, [workflows, query, statusFilter, tagFilter, folderFilter, onlyFavorites, sortBy]);
+  // Load trash lazily whenever the trash view becomes visible.
+  useEffect(() => {
+    if (viewMode === 'trash') {
+      void loadTrash();
+    }
+  }, [viewMode, loadTrash]);
+
+  const handleViewChange = (mode: 'active' | 'trash') => {
+    setViewMode(mode);
+    setSelectedIds([]);
+    // Keep the URL in sync so deep links (command palette, refresh) match.
+    navigate(mode === 'trash' ? '/workflows?view=trash' : '/workflows');
+  };
+
+  const handleRestore = async (wf: TrashedWorkflowItem) => {
+    setRestoreBusyId(wf.id);
+    try {
+      await apiFetch(`/api/workflows/${wf.id}/restore`, { method: 'POST' });
+      addToast({ type: 'success', title: `Restored "${wf.name}"` });
+      setTrashed((prev) => prev.filter((t) => t.id !== wf.id));
+      await loadData();
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Restore failed',
+        message: err instanceof Error ? err.message : '',
+      });
+    } finally {
+      setRestoreBusyId(null);
+    }
+  };
+
+  const handlePurge = async () => {
+    if (!purgeTarget) return;
+    const target = purgeTarget;
+    setPurging(true);
+    try {
+      await apiFetch(`/api/workflows/${target.id}/purge`, { method: 'POST' });
+      addToast({ type: 'success', title: `Permanently deleted "${target.name}"` });
+      setPurgeTarget(null);
+      setTrashed((prev) => prev.filter((t) => t.id !== target.id));
+      await loadData();
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Delete failed',
+        message: err instanceof Error ? err.message : '',
+      });
+    } finally {
+      setPurging(false);
+    }
+  };
 
   const hasActiveFilters =
     query.trim().length > 0 ||
@@ -163,14 +309,18 @@ export function WorkflowsPage() {
     onlyFavorites;
 
   const clearAllFilters = () => {
+    setSearchInput('');
     setQuery('');
     setStatusFilter('all');
     setTagFilter('all');
     setFolderFilter('all');
     setOnlyFavorites(false);
+    setPage(1);
   };
 
-  const visibleIds = useMemo(() => filtered.map((w) => w.id), [filtered]);
+  const totalPages = Math.max(1, Math.ceil(totalWorkflows / WORKFLOWS_PAGE_SIZE));
+
+  const visibleIds = useMemo(() => workflows.map((w) => w.id), [workflows]);
   const allVisibleSelected = useMemo(
     () => areAllVisibleSelected(selectedIds, visibleIds),
     [selectedIds, visibleIds]
@@ -484,7 +634,52 @@ export function WorkflowsPage() {
           onInspectExecution={(executionId) => navigate(`/executions/${executionId}`)}
         />
 
+        {/* F08 — Active | Trash view toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            role="tablist"
+            aria-label="Workflow list views"
+            data-testid="workflow-view-toggle"
+            className="inline-flex items-center gap-1 p-1 rounded-lg fs-chip"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'active'}
+              data-testid="workflows-view-active"
+              onClick={() => handleViewChange('active')}
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+                viewMode === 'active'
+                  ? 'bg-white dark:bg-surface-1 text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Active
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'trash'}
+              data-testid="workflows-view-trash"
+              onClick={() => handleViewChange('trash')}
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+                viewMode === 'trash'
+                  ? 'bg-white dark:bg-surface-1 text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Trash
+            </button>
+          </div>
+          {viewMode === 'trash' && (
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Trashed workflows older than 30 days are removed automatically.
+            </p>
+          )}
+        </div>
+
         {/* Search & Filter Bar */}
+        {viewMode === 'active' && (
         <section
           aria-label="Search and filter workflows"
           data-testid="workflows-search-filter-bar"
@@ -497,17 +692,21 @@ export function WorkflowsPage() {
                 <input
                   type="text"
                   data-testid="workflows-search-input"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Search by name, tag, or status..."
                   aria-label="Search workflows by name, tag, or status"
                   className="w-full pl-9 pr-8 py-2 text-sm rounded-lg fs-inset focus:outline-none focus:border-accent"
                 />
-                {query && (
+                {searchInput && (
                   <button
                     type="button"
                     data-testid="workflows-search-clear"
-                    onClick={() => setQuery('')}
+                    onClick={() => {
+                      setSearchInput('');
+                      setQuery('');
+                      setPage(1);
+                    }}
                     aria-label="Clear search query"
                     className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
                   >
@@ -528,7 +727,10 @@ export function WorkflowsPage() {
                     role="tab"
                     aria-selected={statusFilter === st}
                     data-testid={`status-filter-${st}`}
-                    onClick={() => setStatusFilter(st)}
+                    onClick={() => {
+                      setStatusFilter(st);
+                      setPage(1);
+                    }}
                     className={`px-3 py-1.5 text-xs font-medium rounded-md capitalize whitespace-nowrap transition-colors ${
                       statusFilter === st
                         ? 'bg-white dark:bg-surface-1 text-slate-900 dark:text-white shadow-xs'
@@ -546,11 +748,14 @@ export function WorkflowsPage() {
                 aria-label="Filter by tag"
                 data-testid="tag-filter-select"
                 value={tagFilter}
-                onChange={(e) => setTagFilter(e.target.value)}
+                onChange={(e) => {
+                  setTagFilter(e.target.value);
+                  setPage(1);
+                }}
                 className="px-3 py-2 text-xs font-medium rounded-lg fs-inset"
               >
                 <option value="all">All Tags</option>
-                {availableTags.map((tag) => (
+                {tagCatalog.map((tag) => (
                   <option key={tag} value={tag}>
                     {tag}
                   </option>
@@ -560,7 +765,10 @@ export function WorkflowsPage() {
               <select
                 aria-label="Filter by folder"
                 value={folderFilter}
-                onChange={(e) => setFolderFilter(e.target.value)}
+                onChange={(e) => {
+                  setFolderFilter(e.target.value);
+                  setPage(1);
+                }}
                 className="px-3 py-2 text-xs font-medium rounded-lg fs-inset"
               >
                 <option value="all">All Folders</option>
@@ -574,7 +782,10 @@ export function WorkflowsPage() {
               <button
                 type="button"
                 data-testid="favorites-filter-btn"
-                onClick={() => setOnlyFavorites((v) => !v)}
+                onClick={() => {
+                  setOnlyFavorites((v) => !v);
+                  setPage(1);
+                }}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border whitespace-nowrap ${
                   onlyFavorites
                     ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
@@ -587,20 +798,25 @@ export function WorkflowsPage() {
 
               <select
                 aria-label="Sort workflows"
+                data-testid="workflows-sort-select"
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as 'updated' | 'name')}
+                onChange={(e) => {
+                  setSortBy(e.target.value as 'updated' | 'name' | 'created');
+                  setPage(1);
+                }}
                 className="px-3 py-2 text-xs font-medium rounded-lg fs-inset"
               >
-                <option value="updated">Last Modified</option>
-                <option value="name">Name (A–Z)</option>
+                <option value="updated">Recently updated</option>
+                <option value="name">Name A–Z</option>
+                <option value="created">Newest first</option>
               </select>
             </div>
           </div>
 
-          {(availableTags.length > 0 || hasActiveFilters) && (
+          {(tagCatalog.length > 0 || hasActiveFilters) && (
             <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                {availableTags.length > 0 && (
+                {tagCatalog.length > 0 && (
                   <>
                     <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 mr-1">
                       <Tag className="w-3.5 h-3.5" />
@@ -609,7 +825,10 @@ export function WorkflowsPage() {
                     <button
                       type="button"
                       data-testid="tag-filter-all"
-                      onClick={() => setTagFilter('all')}
+                      onClick={() => {
+                        setTagFilter('all');
+                        setPage(1);
+                      }}
                       className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
                         tagFilter === 'all'
                           ? 'border-accent bg-accent-soft text-accent'
@@ -618,14 +837,17 @@ export function WorkflowsPage() {
                     >
                       All
                     </button>
-                    {availableTags.map((tag) => {
+                    {tagCatalog.map((tag) => {
                       const active = tagFilter.toLowerCase() === tag.toLowerCase();
                       return (
                         <button
                           key={tag}
                           type="button"
                           data-testid={`tag-filter-${tag}`}
-                          onClick={() => setTagFilter(active ? 'all' : tag)}
+                          onClick={() => {
+                            setTagFilter(active ? 'all' : tag);
+                            setPage(1);
+                          }}
                           className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
                             active
                               ? 'border-accent bg-accent-soft text-accent'
@@ -642,7 +864,7 @@ export function WorkflowsPage() {
 
               <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 ml-auto">
                 <span data-testid="workflows-result-count" className="tabular-nums">
-                  Showing {filtered.length} of {workflows.length}
+                  Showing {workflows.length} of {totalWorkflows}
                 </span>
                 {hasActiveFilters && (
                   <button
@@ -658,8 +880,10 @@ export function WorkflowsPage() {
             </div>
           )}
         </section>
+        )}
 
         {/* Folder & Backup quick bar */}
+        {viewMode === 'active' && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <input
@@ -689,15 +913,105 @@ export function WorkflowsPage() {
             <span>{exportingBackup ? 'Exporting...' : 'Export Backup'}</span>
           </button>
         </div>
+        )}
 
         {/* Workflow List */}
-        {loading ? (
+        {viewMode === 'trash' ? (
+          trashLoading ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-20 rounded-xl border fs-border bg-white dark:bg-surface-1 animate-pulse" />
+              ))}
+            </div>
+          ) : trashed.length === 0 ? (
+            <div className="rounded-xl fs-panel p-12 text-center" data-testid="trash-empty-state">
+              <Trash2 className="w-8 h-8 mx-auto text-slate-400 mb-2" />
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                Trash is empty
+              </h2>
+              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                Deleted workflows land here for 30 days before being removed permanently.
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-xl fs-panel overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b fs-border text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <th className="py-3 px-4">Workflow</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Deleted</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                  {trashed.map((wf) => (
+                    <tr
+                      key={wf.id}
+                      data-testid={`trash-row-${wf.id}`}
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                    >
+                      <td className="py-3.5 px-4 min-w-[200px]">
+                        <p className="font-medium text-slate-900 dark:text-slate-100">{wf.name}</p>
+                        {wf.description && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
+                            {wf.description}
+                          </p>
+                        )}
+                        {(wf.tags && wf.tags.length > 0) && (
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1">
+                            {wf.tags.map((tag) => (
+                              <span key={tag} className="text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                #{tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="text-xs font-medium capitalize text-slate-500 dark:text-slate-400">
+                          {wf.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                        {wf.deleted_at ? new Date(wf.deleted_at).toLocaleString() : '—'}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            data-testid={`restore-workflow-${wf.id}`}
+                            disabled={restoreBusyId === wf.id}
+                            onClick={() => handleRestore(wf)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border fs-border hover:border-accent hover:text-accent disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>{restoreBusyId === wf.id ? 'Restoring...' : 'Restore'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`purge-workflow-${wf.id}`}
+                            onClick={() => setPurgeTarget(wf)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border fs-border hover:border-rose-400 hover:text-rose-600 dark:hover:text-rose-400 whitespace-nowrap"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Delete Permanently</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : loading ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => (
               <div key={i} className="h-20 rounded-xl border fs-border bg-white dark:bg-surface-1 animate-pulse" />
             ))}
           </div>
-        ) : filtered.length === 0 ? (
+        ) : workflows.length === 0 ? (
           <div className="rounded-xl fs-panel p-12 text-center">
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
               {hasActiveFilters ? 'No workflows match your filters' : 'No workflows yet'}
@@ -751,7 +1065,7 @@ export function WorkflowsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                {filtered.map((wf) => {
+                {workflows.map((wf) => {
                   const isSelected = selectedIds.includes(wf.id);
                   return (
                   <tr
@@ -919,6 +1233,48 @@ export function WorkflowsPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* E2 — server-side pagination footer */}
+        {viewMode === 'active' && !loading && (totalWorkflows > 0 || page > 1) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl fs-panel px-4 py-3">
+            <p
+              className="text-xs text-slate-500 dark:text-slate-400 tabular-nums"
+              data-testid="workflows-total-count"
+            >
+              {totalWorkflows} workflow{totalWorkflows === 1 ? '' : 's'} total
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="workflows-prev-page"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1 || loading}
+                aria-label="Previous page"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border fs-border hover:border-accent hover:text-accent disabled:opacity-40 disabled:hover:border-inherit disabled:hover:text-inherit whitespace-nowrap"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Prev</span>
+              </button>
+              <span
+                className="text-xs text-slate-500 dark:text-slate-400 tabular-nums"
+                data-testid="workflows-page-indicator"
+              >
+                Page {page} of {totalPages}
+              </span>
+              <button
+                type="button"
+                data-testid="workflows-next-page"
+                onClick={() => setPage((p) => p + 1)}
+                disabled={page >= totalPages || loading}
+                aria-label="Next page"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border fs-border hover:border-accent hover:text-accent disabled:opacity-40 disabled:hover:border-inherit disabled:hover:text-inherit whitespace-nowrap"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -1210,6 +1566,17 @@ export function WorkflowsPage() {
         destructive
         onConfirm={() => handleBulkAction('delete')}
         onCancel={() => setConfirmBulkDelete(false)}
+      />
+
+      {/* F08 — purge from trash */}
+      <ConfirmDialog
+        open={Boolean(purgeTarget)}
+        title="Delete workflow permanently?"
+        description={`Purging "${purgeTarget?.name}" removes the workflow, its versions, schedules, webhook endpoints, and execution history forever. This cannot be undone.`}
+        confirmLabel={purging ? 'Deleting...' : 'Delete Permanently'}
+        destructive
+        onConfirm={handlePurge}
+        onCancel={() => setPurgeTarget(null)}
       />
     </AppShell>
   );

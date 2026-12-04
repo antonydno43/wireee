@@ -1,25 +1,208 @@
-# Deployment Guide (Manual Migrations + cronjob.org)
+# Flow Studio — Production Deployment Guide
 
-## 1. Apply Database Migrations Manually
-1. Open your Supabase SQL Editor or run `supabase db push`.
-2. Apply `supabase/migrations/0001_initial_schema.sql` to create all tables, `UNIQUE(owner_user_id)` single-owner workspace constraint, RLS policies (`is_workspace_owner`), `handle_new_user()` trigger, and the private `workspace-files` bucket.
+**Stack**: Next.js 16 (App Router, this repository) · **Database**: Supabase
+PostgreSQL (RLS-enforced) · **Hosting**: Vercel · **Cron**: cronjob.org ·
+**Mail**: Supabase Auth built-in (signup/recovery only) + Resend (everything else)
 
-## 2. Build & Run Server
-```bash
-npm install
-npm run build
-NODE_ENV=production npm start
+> Local development needs none of this — the app runs on a local SQLite
+> database with its own session auth (`bun run dev`).
+
+---
+
+## 1. Supabase setup (database + auth)
+
+### 1.1 Create the project
+1. Create a project at [supabase.com](https://supabase.com) (any region near your users).
+2. Note your **Project URL** (`https://<ref>.supabase.co`) — you'll need it below.
+
+### 1.2 Apply the database migrations (in this exact order)
+Open **SQL Editor** in the Supabase dashboard and run:
+
+| # | File | What it creates |
+|---|------|-----------------|
+| 1 | `supabase/migrations/0001_initial_schema.sql` | All tables, indexes, the `app_backend` role, RLS policies (deny-by-default), SECURITY DEFINER auth helpers, the `workspace-files` storage bucket |
+| 2 | `supabase/migrations/0002_collaboration_and_platform_features.sql` | The 20 new feature tables (members, invitations, shares, gates, variables, data store, notifications, templates, scheduler runs…), member-access policies, public-ingress SECURITY DEFINERs, TOTP helpers |
+
+> **Never edit an applied migration.** Both files are idempotent (safe to
+> re-run). New schema changes always go in a NEW `0003_*.sql` file.
+
+### 1.3 Create the least-privilege database login (required)
+The app must NOT connect as `postgres` (table owners bypass RLS by design).
+In **SQL Editor**, run (choose a strong password):
+
+```sql
+CREATE ROLE wireee_app LOGIN PASSWORD '<YOUR_STRONG_DB_PASSWORD>';
+GRANT app_backend TO wireee_app;
 ```
-The Express server serves both `/api/*` and the compiled Vite SPA from `dist/` on port `3000` (or `process.env.PORT`).
 
-## 3. Configure cronjob.org Centralized Dispatcher
-Because Flow Studio relies on an external scheduler rather than unreliable in-process timers:
-1. Create an account on **cronjob.org** and add a new Cronjob.
-2. **URL**: `https://<YOUR_APP_DOMAIN>/api/internal/scheduler/dispatch`
+Then in **Project Settings → Database → Connection string → URI**, take the
+**Session pooler** URI (port `5432`, host `aws-0-<region>.pooler.supabase.com`)
+and swap the user to `postgres.wireee_app`:
+
+```
+DATABASE_URL=postgresql://postgres.wireee_app:<YOUR_STRONG_DB_PASSWORD>@aws-0-<region>.pooler.supabase.com:5432/postgres
+```
+
+That is the value you set on Vercel. (The app sets
+`SET LOCAL app.user_id` per request inside transactions, so the RLS
+policies scope every query to the caller's workspaces.)
+
+### 1.4 Auth (built-in Supabase mail for signup emails)
+1. **Authentication → Providers → Email**: keep Email enabled.
+2. **Authentication → Sign In / Up → Email**: turn **Confirm email ON**
+   (this makes Supabase send its built-in signup confirmation email — the
+   only mail Supabase sends in this product).
+3. **Authentication → URL Configuration**: set **Site URL** to your Vercel
+   URL (`https://<your-app>.vercel.app`) and add
+   `https://<your-app>.vercel.app/#/reset-password` to **Redirect URLs**
+   (password recovery links).
+4. From **Project Settings → API** collect:
+   - `NEXT_PUBLIC_SUPABASE_URL` (Project URL)
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (anon public key)
+   - `SUPABASE_SECRET_KEY` (service_role key — server-only, never expose)
+
+> While these three are set, signups/logins/password-resets go through
+> Supabase Auth (its built-in mail), and the API verifies the JWT server-side
+> and auto-provisions the app workspace on first login. WITHOUT them the app
+> uses its own local session auth (password logins against the database).
+
+---
+
+## 2. Vercel deployment
+
+### 2.1 Connect the repository
+1. Push this repo to GitHub.
+2. In Vercel: **Add New → Project → Import** the repo.
+3. Framework preset: **Next.js** (auto-detected). No build overrides needed.
+
+### 2.2 Environment variables (Project → Settings → Environment Variables)
+
+Add every variable to **Production** and **Preview**:
+
+| Variable | Value / notes |
+|---|---|
+| `APP_URL` | `https://<your-app>.vercel.app` (your final domain — used in share links, gate emails, OAuth redirects) |
+| `DATABASE_URL` | The `postgres.wireee_app` session-pooler URI from §1.3 |
+| `NEXT_PUBLIC_SUPABASE_URL` | From §1.4 |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | From §1.4 |
+| `SUPABASE_SECRET_KEY` | service_role key from §1.4 |
+| `CREDENTIAL_ENCRYPTION_KEY` | **Required.** 64-char hex key: `openssl rand -hex 32` (encrypts stored connection credentials) |
+| `CRON_SECRET` | **Required.** Strong random string: `openssl rand -hex 24` (protects the scheduler dispatch endpoint) |
+| `RESEND_API_KEY` | From §3 (all product/automation mail) |
+| `RESEND_FROM_EMAIL` | e.g. `Flow Studio <notifications@yourdomain.com>` (must be a Resend-verified domain) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional — Google Sheets/Gmail OAuth (§5) |
+| `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` / `MICROSOFT_TENANT_ID` | Optional — Microsoft Graph (`common` for consumer+work accounts) |
+| `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` | Optional — Slack OAuth |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` / `RAZORPAY_WEBHOOK_SECRET` / `RAZORPAY_STARTER_PLAN_ID` / `RAZORPAY_PRO_PLAN_ID` | Optional — billing |
+
+> `NEXT_PUBLIC_*` variables are inlined into the browser bundle at build
+> time — set them BEFORE the first deploy (a redeploy applies changes).
+
+### 2.3 Deploy + first login
+Deploy, open your URL, and sign up. With Supabase Auth configured you'll
+receive the **Supabase built-in confirmation email**; after confirming, your
+personal workspace is provisioned automatically.
+
+---
+
+## 3. Resend (all product mail)
+
+Supabase only sends the signup confirmation + password recovery mails.
+**Everything else** — execution failure alerts, team member invitations,
+approval-gate approve/reject links — is sent through Resend:
+
+1. Create an account at [resend.com](https://resend.com).
+2. Add + verify your sending **Domain** (DNS records) — or use
+   `onboarding@resend.dev` for testing.
+3. Create an **API key** → `RESEND_API_KEY` on Vercel.
+4. Set `RESEND_FROM_EMAIL` to a verified sender, e.g.
+   `Flow Studio <notifications@yourdomain.com>`.
+
+Users can toggle mail preferences per workspace in **Settings →
+Notifications**.
+
+---
+
+## 4. cronjob.org (the scheduler)
+
+Flow Studio deliberately has NO in-process timers. The entire schedule
+dispatcher (due schedules, waiting-execution resumes, concurrency queue,
+connection auto-tests, retention purges) is one idempotent HTTP endpoint:
+
+1. Create an account at [cronjob.org](https://cronjob.org) → **Create Cronjob**.
+2. **URL**: `https://<your-app>.vercel.app/api/internal/scheduler/dispatch`
 3. **Method**: `POST`
-4. **Headers**: `Authorization: Bearer <YOUR_CRON_SECRET>`
-5. **Schedule**: Every 1 minute (`* * * * *`).
-6. Atomic `schedule_dispatch_claims` locks guarantee a schedule slot only dispatches once even if ticks overlap.
+4. **Headers**: `Authorization: Bearer <CRON_SECRET>` (the same value as on Vercel)
+5. **Schedule**: every 1 minute (`* * * * *`).
 
-## 4. Hosting Notes
-- Long-running workflows, persistent Node.js processes, and `.data/flowstudio.sqlite` require a persistent container/VM (such as Cloud Run / Render / Fly.io / VPS) or external PostgreSQL (Supabase). Vercel Hobby is suitable only for non-commercial evaluation and short stateless functions.
+Overlapping ticks are safe: atomic `schedule_dispatch_claims` guarantee each
+schedule slot fires exactly once. Health is visible in the app under
+**Settings → Scheduler** (last runs, claim/dispatch counts, errors) and via
+`GET /api/scheduler/status`.
+
+> Alternative: Vercel Cron can call the same endpoint (add a header with the
+> CRON_SECRET bearer token). cronjob.org is the primary supported model.
+
+---
+
+## 5. OAuth connectors (Google / Microsoft / Slack)
+
+For each provider you want:
+
+**Google** ([console.cloud.google.com](https://console.cloud.google.com) → Credentials → OAuth client → Web application):
+- Authorized redirect URI: `https://<your-app>.vercel.app/api/oauth/callback`
+- Scopes used: Sheets/Gmail read-write
+- Set `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`.
+
+**Microsoft** ([portal.azure.com](https://portal.azure.com) → App registrations):
+- Redirect URI: same as above. Supported account types: any org + personal.
+- Set `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID=common`.
+
+**Slack** ([api.slack.com/apps](https://api.slack.com/apps) → Create App → OAuth & Permissions):
+- Redirect URL: same as above. Scopes: `chat:write`, `incoming-webhook`, `users:read.email`.
+- Set `SLACK_CLIENT_ID` + `SLACK_CLIENT_SECRET`.
+
+Users then connect accounts from **Connections → Add Connection** (popup
+OAuth flow). Status chips in **Settings → Environment** show what's
+configured.
+
+---
+
+## 6. Razorpay billing (optional)
+
+1. Create plans in the Razorpay dashboard → note the plan ids for
+   `RAZORPAY_STARTER_PLAN_ID` / `RAZORPAY_PRO_PLAN_ID`.
+2. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
+3. Razorpay dashboard → Webhooks → add
+   `https://<your-app>.vercel.app/api/billing/webhook/razorpay`
+   (event: `subscription.*`).
+
+---
+
+## 7. Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Signup says "Confirmation email sent" but nothing arrives | Supabase → Authentication → Emails: check rate limits; also check the user's spam folder |
+| API returns 401 right after signup | Confirm email first (Supabase Auth), or disable "Confirm email" in Supabase for testing |
+| Webhooks/schedules never fire | cronjob.org job active? Header exactly `Authorization: Bearer <CRON_SECRET>`? Check Settings → Scheduler |
+| Connection credentials rejected | `CREDENTIAL_ENCRYPTION_KEY` missing/changed (must be stable across deploys) |
+| Database errors after deploy | Run migrations 0001 + 0002 in order; `DATABASE_URL` must use `postgres.wireee_app` (not `postgres`) |
+| Emails not sending | `RESEND_API_KEY` / `RESEND_FROM_EMAIL` (verified domain) on Vercel |
+| OAuth popup error | Redirect URI must be exactly `https://<domain>/api/oauth/callback` |
+
+---
+
+## 8. Local development
+
+```bash
+bun install
+bun run db:push     # initialize the local SQLite database (.data/)
+bun run dev         # http://localhost:3000
+bun run test        # core + engine test suites
+bun run lint && bun run typecheck
+```
+
+Local auth is the app's own session system (no Supabase env needed). All
+features work locally; provider-driven mail/OAuth/billing degrade
+gracefully when their env keys are absent.

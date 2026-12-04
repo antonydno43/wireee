@@ -27,6 +27,12 @@ const SIMULATED_EXTERNAL_TYPES = new Set([
   'microsoft_outlook',
   'microsoft_excel',
   'microsoft_sharepoint',
+  // Engine-extension nodes that persist execution/workspace state — a dry run
+  // has no live execution or database client, so they are simulated too.
+  'approval_gate',
+  'call_workflow',
+  'data_store_append',
+  'data_store_query',
 ]);
 
 async function simulateExternalNode(

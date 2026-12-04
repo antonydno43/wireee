@@ -16,6 +16,7 @@ import { useCreateWorkflowFromTemplate } from '../../hooks/useCreateWorkflowFrom
 import { AppShell } from '../../components/layout/AppShell';
 import { DashboardStats } from './DashboardStats';
 import { FeaturedTemplates } from './FeaturedTemplates';
+import { TopFailingNodes } from './TopFailingNodes';
 
 interface DashboardData {
   metrics: {
@@ -29,6 +30,7 @@ interface DashboardData {
     successRate: number;
   };
   activityChart: Array<{ day: string; total?: number; succeeded: number; failed: number }>;
+  top_failing_nodes?: Array<{ node_type: string; count: number }>;
   recentExecutions: Array<{
     id: string;
     workflow_id: string;
@@ -203,8 +205,12 @@ export function DashboardPage() {
 
           {/* Chart & Connection Health */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2">
+            <div className="lg:col-span-2 space-y-6">
               <DashboardStats activityChart={data.activityChart} />
+              {/* E4 — failure breakdown by node type (last 7 days) */}
+              {data.top_failing_nodes && data.top_failing_nodes.length > 0 && (
+                <TopFailingNodes items={data.top_failing_nodes} />
+              )}
             </div>
 
             <div className="rounded-xl fs-panel p-5 flex flex-col justify-between">

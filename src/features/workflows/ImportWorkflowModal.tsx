@@ -10,6 +10,66 @@ import { parsePortableWorkflowInput } from '../../core/workflow-portability';
 import { apiFetch } from '../../lib/api';
 import { useAppStore } from '../../stores/useAppStore';
 
+type ImportSource = 'flowstudio' | 'n8n';
+
+interface N8nPreviewResult {
+  ok: boolean;
+  name: string;
+  nodeCount: number;
+  connectionCount: number;
+  errors: string[];
+}
+
+/** F11 — light client-side inspection of a pasted n8n workflow export. */
+function inspectN8nExport(rawText: string): N8nPreviewResult {
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    return { ok: false, name: '', nodeCount: 0, connectionCount: 0, errors: [] };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return {
+      ok: false,
+      name: '',
+      nodeCount: 0,
+      connectionCount: 0,
+      errors: ['Invalid JSON syntax. Please check braces, quotes, and commas.'],
+    };
+  }
+
+  // Some n8n export formats wrap workflows in an array — take the first entry.
+  const candidate = Array.isArray(parsed) ? parsed[0] : parsed;
+  if (
+    !candidate ||
+    typeof candidate !== 'object' ||
+    !Array.isArray((candidate as Record<string, unknown>).nodes)
+  ) {
+    return {
+      ok: false,
+      name: '',
+      nodeCount: 0,
+      connectionCount: 0,
+      errors: ['Invalid n8n workflow export: expected an object with a "nodes" array.'],
+    };
+  }
+
+  const obj = candidate as Record<string, unknown>;
+  const connections =
+    obj.connections && typeof obj.connections === 'object'
+      ? Object.keys(obj.connections as Record<string, unknown>).length
+      : 0;
+  return {
+    ok: true,
+    name: typeof obj.name === 'string' ? obj.name.trim().slice(0, 120) : '',
+    nodeCount: (obj.nodes as unknown[]).length,
+    connectionCount: connections,
+    errors: [],
+  };
+}
+
 interface FolderOption {
   id: string;
   name: string;
@@ -29,6 +89,7 @@ export function ImportWorkflowModal({
   onImported,
 }: ImportWorkflowModalProps) {
   const { addToast } = useAppStore();
+  const [source, setSource] = useState<ImportSource>('flowstudio');
   const [importJson, setImportJson] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
   const [nameOverride, setNameOverride] = useState('');
@@ -38,8 +99,21 @@ export function ImportWorkflowModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const preview = useMemo(() => parsePortableWorkflowInput(importJson), [importJson]);
+  const n8nPreview = useMemo(() => inspectN8nExport(importJson), [importJson]);
 
   if (!open) return null;
+
+  const switchSource = (next: ImportSource) => {
+    if (next === source) return;
+    setSource(next);
+    setNameOverride('');
+    if (next === 'n8n' && n8nPreview.ok && n8nPreview.name) {
+      setNameOverride(n8nPreview.name);
+    }
+    if (next === 'flowstudio' && preview.ok && preview.mode === 'single' && preview.workflows[0]) {
+      setNameOverride(preview.workflows[0].name);
+    }
+  };
 
   const readJsonFile = async (file: File) => {
     try {
@@ -47,8 +121,11 @@ export function ImportWorkflowModal({
       setFileName(file.name);
       setImportJson(text);
       const inspected = parsePortableWorkflowInput(text);
-      if (inspected.ok && inspected.mode === 'single' && inspected.workflows[0]) {
+      if (source === 'flowstudio' && inspected.ok && inspected.mode === 'single' && inspected.workflows[0]) {
         setNameOverride(inspected.workflows[0].name);
+      } else if (source === 'n8n') {
+        const n8n = inspectN8nExport(text);
+        if (n8n.ok && n8n.name) setNameOverride(n8n.name);
       } else {
         setNameOverride('');
       }
@@ -79,6 +156,7 @@ export function ImportWorkflowModal({
   };
 
   const handleClose = () => {
+    setSource('flowstudio');
     setImportJson('');
     setFileName(null);
     setNameOverride('');
@@ -89,7 +167,19 @@ export function ImportWorkflowModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!preview.ok) {
+
+    if (source === 'n8n') {
+      if (!n8nPreview.ok) {
+        addToast({
+          type: 'error',
+          title: 'Invalid n8n workflow export.',
+          message:
+            n8nPreview.errors[0] ||
+            'Paste an n8n workflow export containing a "nodes" array and a "connections" object.',
+        });
+        return;
+      }
+    } else if (!preview.ok) {
       addToast({
         type: 'error',
         title: 'Invalid configuration JSON',
@@ -100,29 +190,46 @@ export function ImportWorkflowModal({
 
     setSubmitting(true);
     try {
-      const parsedPayload = JSON.parse(importJson) as Record<string, unknown>;
-      const payloadToSend =
-        preview.mode === 'single'
-          ? {
-              ...parsedPayload,
-              name: nameOverride.trim() || preview.workflows[0]?.name || 'Imported Workflow',
-              folder_id: targetFolderId || null,
-            }
-          : {
-              ...parsedPayload,
-              folder_id: targetFolderId || null,
-            };
+      let res: { id: string; importedCount?: number; setupSteps?: string[] };
+      if (source === 'n8n') {
+        // F11 — n8n import: the server converts nodes/connections to Flow Studio types.
+        const data = JSON.parse(importJson) as Record<string, unknown>;
+        res = await apiFetch<{ id: string; importedCount?: number; setupSteps?: string[]}>(
+          '/api/workflows/import',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              source: 'n8n',
+              name: nameOverride.trim() || undefined,
+              data,
+            }),
+          }
+        );
+      } else {
+        const parsedPayload = JSON.parse(importJson) as Record<string, unknown>;
+        const payloadToSend =
+          preview.mode === 'single'
+            ? {
+                ...parsedPayload,
+                name: nameOverride.trim() || preview.workflows[0]?.name || 'Imported Workflow',
+                folder_id: targetFolderId || null,
+              }
+            : {
+                ...parsedPayload,
+                folder_id: targetFolderId || null,
+              };
 
-      const res = await apiFetch<{
-        id: string;
-        importedCount?: number;
-        setupSteps?: string[];
-      }>('/api/workflows/import', {
-        method: 'POST',
-        body: JSON.stringify(payloadToSend),
-      });
+        res = await apiFetch<{
+          id: string;
+          importedCount?: number;
+          setupSteps?: string[];
+        }>('/api/workflows/import', {
+          method: 'POST',
+          body: JSON.stringify(payloadToSend),
+        });
+      }
 
-      const importedCount = res.importedCount ?? preview.workflows.length;
+      const importedCount = res.importedCount ?? (source === 'n8n' ? 1 : preview.workflows.length);
       handleClose();
       onImported({
         id: res.id,
@@ -133,17 +240,23 @@ export function ImportWorkflowModal({
       addToast({
         type: 'error',
         title: 'Import failed',
-        message: err instanceof Error ? err.message : 'Unable to import workflow JSON.',
+        message:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Unable to import workflow JSON.',
       });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const singleItem = preview.mode === 'single' ? preview.workflows[0] : null;
-  const requiredProviders = Array.from(
-    new Set(preview.workflows.flatMap((w) => w.requiredProviders))
-  );
+  const singleItem =
+    source === 'flowstudio' && preview.mode === 'single' ? preview.workflows[0] : null;
+  const requiredProviders =
+    source === 'flowstudio'
+      ? Array.from(new Set(preview.workflows.flatMap((w) => w.requiredProviders)))
+      : [];
+  const previewOk = source === 'n8n' ? n8nPreview.ok : preview.ok;
 
   return (
     <div
@@ -178,6 +291,42 @@ export function ImportWorkflowModal({
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* F11 — Import source toggle */}
+        <div
+          role="group"
+          aria-label="Import source"
+          data-testid="import-source-toggle"
+          className="inline-flex items-center rounded-lg border fs-border bg-slate-50 dark:bg-surface-0 p-0.5"
+        >
+          {(
+            [
+              { value: 'flowstudio', label: 'Flow Studio JSON' },
+              { value: 'n8n', label: 'n8n export' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => switchSource(opt.value)}
+              aria-pressed={source === opt.value}
+              data-testid={`import-source-${opt.value}`}
+              className={`flex-1 min-h-11 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                source === opt.value
+                  ? 'bg-white dark:bg-surface-2 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        {source === 'n8n' && (
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Paste an n8n workflow export ({'{"nodes": [...], "connections": {...}}'}). Node types are
+            mapped to Flow Studio equivalents; unsupported types become annotation nodes.
+          </p>
+        )}
 
         {/* File Dropzone */}
         <div
@@ -239,18 +388,64 @@ export function ImportWorkflowModal({
             value={importJson}
             onChange={(e) => {
               setImportJson(e.target.value);
-              const inspected = parsePortableWorkflowInput(e.target.value);
-              if (inspected.ok && inspected.mode === 'single' && inspected.workflows[0] && !nameOverride) {
-                setNameOverride(inspected.workflows[0].name);
+              if (source === 'n8n') {
+                const n8n = inspectN8nExport(e.target.value);
+                if (n8n.ok && n8n.name && !nameOverride) {
+                  setNameOverride(n8n.name);
+                }
+              } else {
+                const inspected = parsePortableWorkflowInput(e.target.value);
+                if (inspected.ok && inspected.mode === 'single' && inspected.workflows[0] && !nameOverride) {
+                  setNameOverride(inspected.workflows[0].name);
+                }
               }
             }}
-            placeholder='{"schemaVersion": 1, "name": "My Workflow", "graph": {"nodes": [...], "edges": [...]}}'
+            placeholder={
+              source === 'n8n'
+                ? '{"name": "My n8n workflow", "nodes": [...], "connections": {...}}'
+                : '{"schemaVersion": 1, "name": "My Workflow", "graph": {"nodes": [...], "edges": [...]}}'
+            }
             className="w-full px-3 py-2 text-xs font-mono rounded-lg fs-inset focus:outline-none focus:border-accent"
           />
         </div>
 
         {/* Live Validation & Configuration Preview */}
-        {importJson.trim().length > 0 && (
+        {importJson.trim().length > 0 && source === 'n8n' && (
+          <div
+            data-testid="import-preview-box"
+            className={`rounded-lg border p-3 text-xs space-y-2 ${
+              n8nPreview.ok
+                ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/20'
+                : 'border-rose-200 dark:border-rose-900/60 bg-rose-50/60 dark:bg-rose-950/20'
+            }`}
+          >
+            {!n8nPreview.ok ? (
+              <div className="flex items-start gap-2 text-rose-700 dark:text-rose-300">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-medium">Invalid n8n workflow export.</p>
+                  {n8nPreview.errors.map((err, i) => (
+                    <p key={i}>{err}</p>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1 text-slate-700 dark:text-slate-200">
+                <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>n8n workflow export detected</span>
+                </span>
+                <p className="tabular-nums text-slate-600 dark:text-slate-300">
+                  {n8nPreview.nodeCount} nodes · {n8nPreview.connectionCount} connected sources
+                  {n8nPreview.name ? ` · “${n8nPreview.name}”` : ''}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Live Validation & Configuration Preview */}
+        {importJson.trim().length > 0 && source === 'flowstudio' && (
           <div
             data-testid="import-preview-box"
             className={`rounded-lg border p-3 text-xs space-y-2 ${
@@ -321,9 +516,9 @@ export function ImportWorkflowModal({
         )}
 
         {/* Custom Name & Target Folder */}
-        {preview.ok && (
+        {previewOk && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {preview.mode === 'single' && (
+            {(preview.mode === 'single' || source === 'n8n') && (
               <div>
                 <label
                   htmlFor="import-wf-name"
@@ -337,13 +532,17 @@ export function ImportWorkflowModal({
                   type="text"
                   value={nameOverride}
                   onChange={(e) => setNameOverride(e.target.value)}
-                  placeholder={singleItem?.name || 'Imported Workflow'}
+                  placeholder={
+                    source === 'n8n'
+                      ? n8nPreview.name || 'Imported n8n Workflow'
+                      : singleItem?.name || 'Imported Workflow'
+                  }
                   className="w-full px-3 py-2 text-xs rounded-lg fs-inset"
                 />
               </div>
             )}
 
-            {folders.length > 0 && (
+            {source === 'flowstudio' && folders.length > 0 && (
               <div className={preview.mode === 'bundle' ? 'sm:col-span-2' : ''}>
                 <label
                   htmlFor="import-wf-folder"
@@ -380,13 +579,15 @@ export function ImportWorkflowModal({
           <button
             type="submit"
             data-testid="import-submit-btn"
-            disabled={submitting || !preview.ok}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-50 text-white"
+            disabled={submitting || !previewOk || (source === 'n8n' && !n8nPreview.ok)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 min-h-11 text-sm font-medium rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-50 text-white"
           >
             <Upload className="w-4 h-4" />
             <span>
               {submitting
                 ? 'Importing...'
+                : source === 'n8n'
+                  ? 'Import n8n Workflow'
                 : preview.mode === 'bundle' && preview.workflows.length > 1
                   ? `Import ${preview.workflows.length} Workflows`
                   : 'Validate & Import'}

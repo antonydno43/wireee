@@ -216,7 +216,7 @@ export function FeaturedTemplates({
 
       {featured.length === 0 ? (
         <p className="text-xs text-slate-500 dark:text-slate-400 py-6 text-center">
-          No templates matched tag "{selectedTag}".
+          No templates matched tag &ldquo;{selectedTag}&rdquo;.
         </p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

@@ -8,6 +8,7 @@ import {
 } from '../core/theme';
 import type { UserProfile } from '../core/types';
 import { apiFetch, setAuthToken } from '../lib/api';
+import { getSupabaseBrowserClient } from '../lib/supabase-browser';
 
 export interface ToastItem {
   id: string;
@@ -18,6 +19,8 @@ export interface ToastItem {
 
 export interface ProviderStatus {
   supabase: { configured: boolean; hasServiceRole: boolean };
+  supabaseAuth: { configured: boolean; signUpEmailsViaSupabase: boolean };
+  postgres: { configured: boolean };
   resend: { configured: boolean; fromEmail: string | null };
   razorpay: { configured: boolean; webhookConfigured: boolean };
   googleOAuth: { configured: boolean };
@@ -76,6 +79,15 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   fetchMe: async () => {
     try {
+      // In Supabase Auth mode, attach the current access token as bearer so
+      // the API can resolve (and auto-provision) the linked app identity.
+      const sb = getSupabaseBrowserClient();
+      if (sb) {
+        const { data } = await sb.auth.getSession();
+        if (data.session?.access_token) {
+          setAuthToken(data.session.access_token);
+        }
+      }
       const data = await apiFetch<{ user: UserProfile; providers: ProviderStatus }>('/api/auth/me');
       set({ user: data.user, providers: data.providers, authChecked: true });
     } catch {
@@ -87,7 +99,11 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   logout: async () => {
     try {
+      const sb = getSupabaseBrowserClient();
+      if (sb) await sb.auth.signOut();
       await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // best effort — always clear local state
     } finally {
       setAuthToken(null);
       set({ user: null, tourOpen: false, tourStepIndex: 0, tourSessionDismissed: false });

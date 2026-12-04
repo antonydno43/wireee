@@ -22,6 +22,11 @@ import { ConnectionsPage } from './features/connections/ConnectionsPage';
 import { SchedulesPage } from './features/schedules/SchedulesPage';
 import { BillingPage } from './features/billing/BillingPage';
 import { SettingsPage } from './features/settings/SettingsPage';
+import { DataStorePage } from './features/datastore/DataStorePage';
+import { ShareViewPage } from './features/share/ShareViewPage';
+import { GateDecisionPage } from './features/gates/GateDecisionPage';
+import { getSupabaseBrowserClient } from './lib/supabase-browser';
+import { setAuthToken } from './lib/api';
 
 function AppRoutes() {
   const { pathname, navigate } = useRouter();
@@ -48,6 +53,24 @@ function AppRoutes() {
     fetchMe();
   }, [fetchMe]);
 
+  // Supabase Auth mode: keep the bearer token in sync with session refreshes.
+  useEffect(() => {
+    const sb = getSupabaseBrowserClient();
+    if (!sb) return;
+    const { data } = sb.auth.onAuthStateChange((event, session) => {
+      if (session?.access_token) {
+        setAuthToken(session.access_token);
+      } else if (event === 'SIGNED_OUT') {
+        setAuthToken(null);
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const isPublicSharePage = pathname.startsWith('/share/');
+  const isPublicGatePage = pathname.startsWith('/gate/');
+  const isPublicPage = isPublicSharePage || isPublicGatePage;
+
   const isAuthPage =
     pathname === '/' ||
     pathname === '/login' ||
@@ -57,14 +80,25 @@ function AppRoutes() {
 
   useEffect(() => {
     if (!authChecked) return;
+    if (isPublicPage) return;
     if (!user && !isAuthPage) {
       navigate('/login', true);
     } else if (user && isAuthPage) {
       navigate('/dashboard', true);
     }
-  }, [authChecked, user, isAuthPage, pathname, navigate]);
+  }, [authChecked, user, isAuthPage, isPublicPage, pathname, navigate]);
 
   const renderPage = () => {
+    if (isPublicSharePage) {
+      return <ShareViewPage shareToken={pathname.slice('/share/'.length)} />;
+    }
+
+    if (isPublicGatePage) {
+      const [token, ...rest] = pathname.slice('/gate/'.length).split('/');
+      void rest;
+      return <GateDecisionPage rawToken={token} />;
+    }
+
     if (!authChecked) {
       return (
         <div className="min-h-screen flex items-center justify-center fs-canvas text-slate-600 dark:text-slate-300 text-sm">
@@ -97,6 +131,7 @@ function AppRoutes() {
     if (pathname === '/schedules') return <SchedulesPage />;
     if (pathname === '/billing') return <BillingPage />;
     if (pathname === '/settings') return <SettingsPage />;
+    if (pathname === '/data-store') return <DataStorePage />;
 
     return <DashboardPage />;
   };

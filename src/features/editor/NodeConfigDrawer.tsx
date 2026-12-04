@@ -23,6 +23,16 @@ import type {
 import { apiFetch } from '../../lib/api';
 import { useAppStore } from '../../stores/useAppStore';
 import { useEditorStore } from '../../stores/useEditorStore';
+import { STICKY_NOTE_COLOR_OPTIONS } from './CustomNodes';
+
+/** Node types that render a bespoke config form above instead of the generic schema fields. */
+const CUSTOM_FORM_NODE_TYPES = new Set([
+  'sticky_note',
+  'approval_gate',
+  'call_workflow',
+  'data_store_append',
+  'data_store_query',
+]);
 
 interface WebhookDeliveryItem {
   id: string;
@@ -30,6 +40,489 @@ interface WebhookDeliveryItem {
   method: string;
   status_code: number | null;
   received_at: string;
+}
+
+// ==================== Custom config sections (F03 / F04 / F06 / F10) ====================
+
+interface CustomSectionProps {
+  idPrefix: string;
+  config: Record<string, unknown>;
+  onChange: (key: string, value: unknown) => void;
+}
+
+const FIELD_LABEL_CLASS = 'text-xs font-medium text-slate-700 dark:text-slate-200';
+const FIELD_HELP_CLASS = 'text-[11px] text-slate-500 dark:text-slate-400';
+
+function isValidEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function jsonStringForTextarea(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    return JSON.stringify(value, null, 2);
+  }
+  return '';
+}
+
+/** F10 — sticky note: color swatches + note text */
+function StickyNoteConfigSection({ idPrefix, config, onChange }: CustomSectionProps) {
+  const noteText = typeof config.noteText === 'string' ? config.noteText : '';
+  const noteColor = typeof config.noteColor === 'string' ? config.noteColor : 'amber';
+
+  return (
+    <>
+      <div className="space-y-1.5">
+        <label htmlFor={`${idPrefix}-noteText`} className={FIELD_LABEL_CLASS}>
+          Note Text
+        </label>
+        <textarea
+          id={`${idPrefix}-noteText`}
+          data-testid="sticky-note-config-text"
+          rows={6}
+          value={noteText}
+          onChange={(e) => onChange('noteText', e.target.value)}
+          placeholder="Document this section of the flow…"
+          className="w-full px-3 py-2 text-xs rounded-lg fs-inset"
+        />
+        <p className={FIELD_HELP_CLASS}>
+          Notes never execute — the engine passes data through unchanged.
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <span id={`${idPrefix}-noteColor-label`} className={FIELD_LABEL_CLASS}>
+          Note Color
+        </span>
+        <div
+          role="group"
+          aria-labelledby={`${idPrefix}-noteColor-label`}
+          aria-label="Note color"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {STICKY_NOTE_COLOR_OPTIONS.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              onClick={() => onChange('noteColor', c.value)}
+              aria-pressed={noteColor === c.value}
+              title={c.label}
+              className={`h-9 w-9 rounded-lg border-2 transition-transform ${c.swatch} ${
+                noteColor === c.value
+                  ? 'border-slate-900 dark:border-white ring-2 ring-accent/40 scale-105'
+                  : 'border-transparent hover:scale-105'
+              }`}
+            >
+              <span className="sr-only">{c.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** F03 — approval gate: approver email + note */
+function ApprovalGateConfigSection({ idPrefix, config, onChange }: CustomSectionProps) {
+  const approverEmail = typeof config.approverEmail === 'string' ? config.approverEmail : '';
+  const note = typeof config.note === 'string' ? config.note : '';
+  const emailInvalid = approverEmail.trim().length > 0 && !isValidEmail(approverEmail.trim());
+
+  return (
+    <>
+      <div className="space-y-1.5">
+        <label htmlFor={`${idPrefix}-approverEmail`} className={FIELD_LABEL_CLASS}>
+          Approver Email <span className="text-rose-500">*</span>
+        </label>
+        <input
+          id={`${idPrefix}-approverEmail`}
+          type="email"
+          data-testid="approval-gate-email-input"
+          value={approverEmail}
+          onChange={(e) => onChange('approverEmail', e.target.value)}
+          placeholder="approver@example.com"
+          className={`w-full px-3 py-2 text-xs rounded-lg fs-inset ${emailInvalid ? 'border-rose-400 dark:border-rose-600' : ''}`}
+        />
+        {emailInvalid && (
+          <p className="text-[11px] text-rose-600 dark:text-rose-400 flex items-center gap-1">
+            <AlertCircle className="w-3 h-3 shrink-0" />
+            Enter a valid email address.
+          </p>
+        )}
+        <p className={FIELD_HELP_CLASS}>
+          Receives the approval email with approve/reject links. Supports <code>{'{{trigger.*}}'}</code> expressions.
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor={`${idPrefix}-note`} className={FIELD_LABEL_CLASS}>
+          Note for Approver
+        </label>
+        <textarea
+          id={`${idPrefix}-note`}
+          rows={4}
+          value={note}
+          onChange={(e) => onChange('note', e.target.value)}
+          placeholder="Please review the order before continuing."
+          className="w-full px-3 py-2 text-xs rounded-lg fs-inset"
+        />
+        <p className={FIELD_HELP_CLASS}>Included in the approval request email.</p>
+      </div>
+    </>
+  );
+}
+
+interface TargetWorkflowItem {
+  id: string;
+  name: string;
+  status: string;
+  published_version_id?: string | null;
+}
+
+/** F04 — call_workflow: target picker + wait toggle + input mapping */
+function CallWorkflowConfigSection({
+  idPrefix,
+  config,
+  onChange,
+  currentWorkflowId,
+}: CustomSectionProps & { currentWorkflowId: string }) {
+  const [workflows, setWorkflows] = useState<TargetWorkflowItem[] | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [mappingText, setMappingText] = useState(() => jsonStringForTextarea(config.inputMapping));
+  const [mappingError, setMappingError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<{ workflows: TargetWorkflowItem[] }>('/api/workflows?pageSize=200')
+      .then((data) => {
+        if (!cancelled) setWorkflows(data.workflows || []);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('Failed to load workflows.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const targetWorkflowId =
+    typeof config.targetWorkflowId === 'string' ? config.targetWorkflowId : '';
+  const options = (workflows || []).filter((w) => w.id !== currentWorkflowId);
+  const selectedUnavailable =
+    Boolean(targetWorkflowId) &&
+    !options.some((w) => w.id === targetWorkflowId && w.published_version_id);
+
+  const applyMapping = (txt: string) => {
+    setMappingText(txt);
+    if (txt.trim() === '') {
+      setMappingError('');
+      onChange('inputMapping', {});
+      return;
+    }
+    try {
+      const parsed = JSON.parse(txt) as unknown;
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setMappingError('Input mapping must be a JSON object.');
+        return;
+      }
+      setMappingError('');
+      onChange('inputMapping', parsed);
+    } catch {
+      setMappingError('Invalid JSON — the last valid mapping is kept.');
+    }
+  };
+
+  return (
+    <>
+      <div className="space-y-1.5">
+        <label htmlFor={`${idPrefix}-targetWorkflowId`} className={FIELD_LABEL_CLASS}>
+          Target Workflow <span className="text-rose-500">*</span>
+        </label>
+        <select
+          id={`${idPrefix}-targetWorkflowId`}
+          data-testid="call-workflow-target-select"
+          value={targetWorkflowId}
+          onChange={(e) => onChange('targetWorkflowId', e.target.value)}
+          className="w-full px-3 py-2 text-xs rounded-lg fs-inset"
+        >
+          <option value="">— Select a published workflow —</option>
+          {options.map((w) => (
+            <option key={w.id} value={w.id} disabled={!w.published_version_id}>
+              {w.name}
+              {w.published_version_id ? '' : ' (not published)'}
+            </option>
+          ))}
+        </select>
+        {selectedUnavailable && (
+          <p className="text-[11px] text-amber-600 dark:text-amber-400">
+            The selected target is not available (unpublished or this workflow) — pick another one.
+          </p>
+        )}
+        {loadError && <p className="text-[11px] text-rose-600 dark:text-rose-400">{loadError}</p>}
+        {!loadError && workflows === null && (
+          <p className={FIELD_HELP_CLASS}>Loading workflows…</p>
+        )}
+        <p className={FIELD_HELP_CLASS}>
+          The target&apos;s published version runs inline as a child execution (cycle-safe, max depth 5).
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <span className={FIELD_LABEL_CLASS}>Wait for Completion</span>
+        <label className="flex items-center gap-2 text-xs cursor-pointer">
+          <input
+            type="checkbox"
+            checked={config.waitForCompletion !== false}
+            onChange={(e) => onChange('waitForCompletion', e.target.checked)}
+          />
+          <span>Wait for the sub-workflow to finish before continuing</span>
+        </label>
+        <p className={FIELD_HELP_CLASS}>
+          When off, the child execution is started and this flow continues immediately.
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor={`${idPrefix}-inputMapping`} className={FIELD_LABEL_CLASS}>
+          Input Mapping (JSON Object)
+        </label>
+        <textarea
+          id={`${idPrefix}-inputMapping`}
+          rows={5}
+          value={mappingText}
+          onChange={(e) => applyMapping(e.target.value)}
+          placeholder={'{\n  "orderId": "{{trigger.orderId}}"\n}'}
+          className="w-full px-3 py-2 text-xs font-mono rounded-lg fs-inset"
+        />
+        {mappingError && (
+          <p className="text-[11px] text-rose-600 dark:text-rose-400 flex items-center gap-1">
+            <AlertCircle className="w-3 h-3 shrink-0" />
+            {mappingError}
+          </p>
+        )}
+        <p className={FIELD_HELP_CLASS}>
+          {'Mapped into the sub-workflow trigger payload ({{trigger.*}} inside the child).'}
+        </p>
+      </div>
+    </>
+  );
+}
+
+interface DataStoreTableItem {
+  id: string;
+  name: string;
+}
+
+function useDataStoreTables(enabled: boolean): DataStoreTableItem[] | null {
+  const [tables, setTables] = useState<DataStoreTableItem[] | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    apiFetch<{ tables: DataStoreTableItem[] }>('/api/data-store/tables')
+      .then((data) => {
+        if (!cancelled) setTables(data.tables || []);
+      })
+      .catch(() => {
+        if (!cancelled) setTables([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled]);
+  return tables;
+}
+
+function TableNameInput({
+  idPrefix,
+  tables,
+  value,
+  onChange,
+}: {
+  idPrefix: string;
+  tables: DataStoreTableItem[] | null;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <>
+      <input
+        id={`${idPrefix}-tableName`}
+        type="text"
+        list={`${idPrefix}-tableName-options`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="orders"
+        className="w-full px-3 py-2 text-xs rounded-lg fs-inset"
+      />
+      <datalist id={`${idPrefix}-tableName-options`}>{
+        (tables || []).map((t) => (
+          <option key={t.id} value={t.name} />
+        ))
+      }</datalist>
+    </>
+  );
+}
+
+/** F06 — data_store_append: table + row fields */
+function DataStoreAppendConfigSection({ idPrefix, config, onChange }: CustomSectionProps) {
+  const tables = useDataStoreTables(true);
+  const tableName = typeof config.tableName === 'string' ? config.tableName : '';
+  const passthrough = typeof config.fields !== 'object' || config.fields === null || Array.isArray(config.fields);
+  const [fieldsText, setFieldsText] = useState(() =>
+    passthrough ? '' : jsonStringForTextarea(config.fields)
+  );
+  const [fieldsError, setFieldsError] = useState('');
+
+  const applyFields = (txt: string) => {
+    setFieldsText(txt);
+    if (txt.trim() === '') {
+      setFieldsError('');
+      onChange('fields', 'passthrough');
+      return;
+    }
+    try {
+      const parsed = JSON.parse(txt) as unknown;
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setFieldsError('Row fields must be a JSON object.');
+        return;
+      }
+      setFieldsError('');
+      onChange('fields', parsed);
+    } catch {
+      setFieldsError('Invalid JSON — leave empty for passthrough or enter a JSON object.');
+    }
+  };
+
+  return (
+    <>
+      <div className="space-y-1.5">
+        <label htmlFor={`${idPrefix}-tableName`} className={FIELD_LABEL_CLASS}>
+          Table Name <span className="text-rose-500">*</span>
+        </label>
+        <TableNameInput idPrefix={idPrefix} tables={tables} value={tableName} onChange={(v) => onChange('tableName', v)} />
+        <p className={FIELD_HELP_CLASS}>
+          Created automatically on first use; unique per workspace. Existing tables appear as suggestions.
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor={`${idPrefix}-fields`} className={FIELD_LABEL_CLASS}>
+          Row Fields (JSON Object)
+        </label>
+        <textarea
+          id={`${idPrefix}-fields`}
+          rows={5}
+          value={fieldsText}
+          onChange={(e) => applyFields(e.target.value)}
+          placeholder={'{\n  "orderId": "{{trigger.orderId}}",\n  "amount": "{{trigger.amount}}"\n}'}
+          className="w-full px-3 py-2 text-xs font-mono rounded-lg fs-inset"
+        />
+        {fieldsError && (
+          <p className="text-[11px] text-rose-600 dark:text-rose-400 flex items-center gap-1">
+            <AlertCircle className="w-3 h-3 shrink-0" />
+            {fieldsError}
+          </p>
+        )}
+        <p className={FIELD_HELP_CLASS}>
+          Leave empty for passthrough — the full node input is stored as the row. Cap: 10,000 rows per table.
+        </p>
+      </div>
+    </>
+  );
+}
+
+/** F06 — data_store_query: table + filter + limit + sort */
+function DataStoreQueryConfigSection({ idPrefix, config, onChange }: CustomSectionProps) {
+  const tables = useDataStoreTables(true);
+  const tableName = typeof config.tableName === 'string' ? config.tableName : '';
+  const [filterText, setFilterText] = useState(() => jsonStringForTextarea(config.filter));
+  const [filterError, setFilterError] = useState('');
+  const limitRaw = config.limit;
+  const limitValue = limitRaw === undefined || limitRaw === null || limitRaw === '' ? 50 : String(limitRaw);
+
+  const applyFilter = (txt: string) => {
+    setFilterText(txt);
+    if (txt.trim() === '') {
+      setFilterError('');
+      onChange('filter', {});
+      return;
+    }
+    try {
+      const parsed = JSON.parse(txt) as unknown;
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setFilterError('Filter must be a JSON object.');
+        return;
+      }
+      setFilterError('');
+      onChange('filter', parsed);
+    } catch {
+      setFilterError('Invalid JSON — leave empty to match all rows.');
+    }
+  };
+
+  return (
+    <>
+      <div className="space-y-1.5">
+        <label htmlFor={`${idPrefix}-tableName`} className={FIELD_LABEL_CLASS}>
+          Table Name <span className="text-rose-500">*</span>
+        </label>
+        <TableNameInput idPrefix={idPrefix} tables={tables} value={tableName} onChange={(v) => onChange('tableName', v)} />
+      </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor={`${idPrefix}-filter`} className={FIELD_LABEL_CLASS}>
+          Filter (JSON, top-level equality)
+        </label>
+        <textarea
+          id={`${idPrefix}-filter`}
+          rows={4}
+          value={filterText}
+          onChange={(e) => applyFilter(e.target.value)}
+          placeholder={'{\n  "status": "paid"\n}'}
+          className="w-full px-3 py-2 text-xs font-mono rounded-lg fs-inset"
+        />
+        {filterError && (
+          <p className="text-[11px] text-rose-600 dark:text-rose-400 flex items-center gap-1">
+            <AlertCircle className="w-3 h-3 shrink-0" />
+            {filterError}
+          </p>
+        )}
+        <p className={FIELD_HELP_CLASS}>
+          Matches rows whose data fields equal these values. Leave empty to match all rows.
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor={`${idPrefix}-limit`} className={FIELD_LABEL_CLASS}>
+          Limit (max 200)
+        </label>
+        <input
+          id={`${idPrefix}-limit`}
+          type="number"
+          min={1}
+          max={200}
+          value={limitValue}
+          onChange={(e) => {
+            const n = Number(e.target.value);
+            onChange('limit', e.target.value === '' || !Number.isFinite(n) ? 50 : Math.max(1, Math.min(200, Math.floor(n))));
+          }}
+          className="w-full px-3 py-2 text-xs rounded-lg fs-inset"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <span className={FIELD_LABEL_CLASS}>Sort Order</span>
+        <label className="flex items-center gap-2 text-xs cursor-pointer">
+          <input
+            type="checkbox"
+            checked={config.sortDesc !== false}
+            onChange={(e) => onChange('sortDesc', e.target.checked)}
+          />
+          <span>Newest first</span>
+        </label>
+      </div>
+    </>
+  );
 }
 
 interface NodeConfigDrawerProps {
@@ -420,8 +913,60 @@ export function NodeConfigDrawer({
           </div>
         )}
 
+        {/* F10 — Sticky note config (color swatches + note text) */}
+        {node.data.nodeType === 'sticky_note' && (
+          <StickyNoteConfigSection
+            key={node.id}
+            idPrefix={`cfg-${node.id}`}
+            config={config}
+            onChange={updateField}
+          />
+        )}
+
+        {/* F03 — Approval gate config (approver email + note) */}
+        {node.data.nodeType === 'approval_gate' && (
+          <ApprovalGateConfigSection
+            key={node.id}
+            idPrefix={`cfg-${node.id}`}
+            config={config}
+            onChange={updateField}
+          />
+        )}
+
+        {/* F04 — Call workflow config (target picker + input mapping) */}
+        {node.data.nodeType === 'call_workflow' && (
+          <CallWorkflowConfigSection
+            key={node.id}
+            idPrefix={`cfg-${node.id}`}
+            config={config}
+            onChange={updateField}
+            currentWorkflowId={workflowId}
+          />
+        )}
+
+        {/* F06 — Data store append config (table + row fields) */}
+        {node.data.nodeType === 'data_store_append' && (
+          <DataStoreAppendConfigSection
+            key={node.id}
+            idPrefix={`cfg-${node.id}`}
+            config={config}
+            onChange={updateField}
+          />
+        )}
+
+        {/* F06 — Data store query config (table + filter + limit + sort) */}
+        {node.data.nodeType === 'data_store_query' && (
+          <DataStoreQueryConfigSection
+            key={node.id}
+            idPrefix={`cfg-${node.id}`}
+            config={config}
+            onChange={updateField}
+          />
+        )}
+
         {/* Dynamic Schema Fields */}
-        {def.configFields.map((field) => {
+        {!CUSTOM_FORM_NODE_TYPES.has(node.data.nodeType) &&
+          def.configFields.map((field) => {
           const val = config[field.key] ?? field.defaultValue ?? '';
           const strVal =
             typeof val === 'object' && val !== null
@@ -646,7 +1191,7 @@ export function NodeConfigDrawer({
               )}
             </div>
           );
-        })}
+          })}
 
         {/* Test Node Button */}
         <div className="pt-2 border-t fs-border space-y-3">

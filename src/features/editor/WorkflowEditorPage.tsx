@@ -22,6 +22,7 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
+  Copy,
   Download,
   History,
   Maximize2,
@@ -34,9 +35,12 @@ import {
   Save,
   Search,
   Settings,
+  Share2,
   ShieldCheck,
+  StickyNote,
   Sun,
   Undo2,
+  Unlink,
   X,
   ZoomIn,
   ZoomOut,
@@ -63,6 +67,7 @@ import { NodeConfigDrawer } from './NodeConfigDrawer';
 import { VariableInspectorPanel } from './VariableInspectorPanel';
 import { VersionHistoryPanel } from './VersionHistoryPanel';
 import { WorkflowAnalyticsPanel } from './WorkflowAnalyticsPanel';
+import { WorkflowGatesTab } from './WorkflowGatesTab';
 import { WorkflowLogsTab } from './WorkflowLogsTab';
 
 const CATEGORY_LABELS: Array<{ id: NodeCategory; label: string }> = [
@@ -134,13 +139,31 @@ function EditorInner({ workflowId }: { workflowId: string }) {
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [savingSnapshot, setSavingSnapshot] = useState(false);
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null);
-  const [bottomTab, setBottomTab] = useState<'execution' | 'logs' | 'analytics' | 'input' | 'output' | 'errors'>('execution');
+  const [bottomTab, setBottomTab] = useState<
+    'execution' | 'logs' | 'analytics' | 'gates' | 'input' | 'output' | 'errors'
+  >('execution');
   const [bottomOpen, setBottomOpen] = useState(false);
   const [analyticsRefreshKey, setAnalyticsRefreshKey] = useState(0);
 
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [runningTest, setRunningTest] = useState(false);
   const [measuredMap, setMeasuredMap] = useState<Record<string, { width: number; height: number }>>({});
+
+  // F09 — per-workflow concurrency settings (maxConcurrentRuns null = unlimited)
+  const [runSettings, setRunSettings] = useState<{
+    maxConcurrentRuns: number | null;
+    overflowPolicy: 'queue' | 'reject';
+  }>({ maxConcurrentRuns: null, overflowPolicy: 'queue' });
+  const [maxRunsInput, setMaxRunsInput] = useState('');
+  const [overflowPolicyInput, setOverflowPolicyInput] = useState<'queue' | 'reject'>('queue');
+  const [savingRunSettings, setSavingRunSettings] = useState(false);
+
+  // F01 — public share link modal state
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [shareStatsEnabled, setShareStatsEnabled] = useState(false);
+  const [shareCreating, setShareCreating] = useState(false);
+  const [shareRevoking, setShareRevoking] = useState(false);
 
   const autosaveTimerRef = useRef<number | null>(null);
   const initialLoadedRef = useRef(false);
@@ -157,6 +180,9 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             current_draft_version_id?: string | null;
             published_version_id?: string | null;
             draft_graph: WorkflowGraph;
+            max_concurrent_runs?: number | null;
+            overflow_policy?: 'queue' | 'reject' | null;
+            share?: { token: string; url?: string; allow_execution_stats?: boolean } | null;
           };
           versions: WorkflowVersionRecord[];
           webhook: { path: string; enabled?: boolean } | null;
@@ -176,6 +202,22 @@ function EditorInner({ workflowId }: { workflowId: string }) {
       setWebhookPath(wfData.webhook?.path || null);
       setWebhookEnabled(Boolean(wfData.webhook?.enabled));
       setConnections(connData.connections || []);
+      setRunSettings({
+        maxConcurrentRuns:
+          typeof wfData.workflow.max_concurrent_runs === 'number'
+            ? wfData.workflow.max_concurrent_runs
+            : null,
+        overflowPolicy: wfData.workflow.overflow_policy === 'reject' ? 'reject' : 'queue',
+      });
+      if (wfData.workflow.share) {
+        setShareUrl(
+          wfData.workflow.share.url ||
+            `${window.location.origin}/#/share/${wfData.workflow.share.token}`
+        );
+        setShareStatsEnabled(Boolean(wfData.workflow.share.allow_execution_stats));
+      } else {
+        setShareUrl(null);
+      }
       initialLoadedRef.current = true;
     } catch (err) {
       addToast({
@@ -458,9 +500,11 @@ function EditorInner({ workflowId }: { workflowId: string }) {
       };
       const flowNodeType = def.isTrigger
         ? 'trigger'
-        : nodeType === 'if_else' || nodeType === 'switch'
-          ? 'condition'
-          : 'action';
+        : nodeType === 'sticky_note'
+          ? 'sticky_note'
+          : nodeType === 'if_else' || nodeType === 'switch'
+            ? 'condition'
+            : 'action';
       const newNode: WorkflowNode = {
         id,
         type: flowNodeType,
@@ -691,6 +735,132 @@ function EditorInner({ workflowId }: { workflowId: string }) {
     }
   };
 
+  // F10 — insert a sticky note at the canvas viewport center
+  const handleAddNote = useCallback(() => {
+    const center = screenToFlowPosition({
+      x: window.innerWidth / 2,
+      y: window.innerHeight / 2,
+    });
+    insertNodeAt('sticky_note', { x: Math.round(center.x - 128), y: Math.round(center.y - 80) });
+  }, [screenToFlowPosition, insertNodeAt]);
+
+  // F09 — save concurrency run settings via the workflow PATCH endpoint
+  const handleSaveRunSettings = useCallback(async () => {
+    const trimmed = maxRunsInput.trim();
+    const parsedMax = trimmed === '' ? null : Number(trimmed);
+    if (parsedMax !== null && (!Number.isFinite(parsedMax) || parsedMax < 1)) {
+      addToast({
+        type: 'error',
+        title: 'Invalid concurrency limit',
+        message: 'Enter a number of 1 or more, or leave empty for unlimited.',
+      });
+      return;
+    }
+    const maxConcurrentRuns = parsedMax === null ? null : Math.floor(parsedMax);
+    setSavingRunSettings(true);
+    try {
+      await apiFetch(`/api/workflows/${workflowId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ maxConcurrentRuns, overflowPolicy: overflowPolicyInput }),
+      });
+      setRunSettings({ maxConcurrentRuns, overflowPolicy: overflowPolicyInput });
+      addToast({ type: 'success', title: 'Run settings saved' });
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Failed to save run settings',
+        message: err instanceof Error ? err.message : '',
+      });
+    } finally {
+      setSavingRunSettings(false);
+    }
+  }, [workflowId, maxRunsInput, overflowPolicyInput, addToast]);
+
+  // Sync run-settings inputs whenever the settings modal opens
+  useEffect(() => {
+    if (settingsModalOpen) {
+      setMaxRunsInput(
+        runSettings.maxConcurrentRuns === null ? '' : String(runSettings.maxConcurrentRuns)
+      );
+      setOverflowPolicyInput(runSettings.overflowPolicy);
+    }
+  }, [settingsModalOpen, runSettings]);
+
+  // F01 — clipboard copy with a fallback for non-secure contexts
+  const copyShareUrl = useCallback(async () => {
+    if (!shareUrl) return;
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = shareUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+    addToast(
+      copied
+        ? { type: 'success', title: 'Share link copied' }
+        : { type: 'error', title: 'Copy failed', message: 'Select the link text and copy manually.' }
+    );
+  }, [shareUrl, addToast]);
+
+  const handleCreateShare = useCallback(async () => {
+    setShareCreating(true);
+    try {
+      const res = await apiFetch<{ share: { token: string; url?: string } }>(
+        `/api/workflows/${workflowId}/share`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ allowExecutionStats: shareStatsEnabled }),
+        }
+      );
+      setShareUrl(
+        res.share?.url || `${window.location.origin}/#/share/${res.share?.token || ''}`
+      );
+      addToast({ type: 'success', title: 'Share link created' });
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Failed to create share link',
+        message: err instanceof Error ? err.message : '',
+      });
+    } finally {
+      setShareCreating(false);
+    }
+  }, [workflowId, shareStatsEnabled, addToast]);
+
+  const handleRevokeShare = useCallback(async () => {
+    setShareRevoking(true);
+    try {
+      await apiFetch(`/api/workflows/${workflowId}/share`, { method: 'DELETE' });
+      setShareUrl(null);
+      addToast({ type: 'info', title: 'Share link revoked' });
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Failed to revoke share link',
+        message: err instanceof Error ? err.message : '',
+      });
+    } finally {
+      setShareRevoking(false);
+    }
+  }, [workflowId, addToast]);
+
   const filteredCatalog = useMemo(() => {
     const q = nodeSearch.trim().toLowerCase();
     if (!q) return NODE_REGISTRY;
@@ -773,6 +943,16 @@ function EditorInner({ workflowId }: { workflowId: string }) {
           </button>
           <button
             type="button"
+            data-tour="editor-add-note-btn"
+            onClick={handleAddNote}
+            aria-label="Add sticky note to canvas"
+            title="Add sticky note"
+            className="p-2 rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <StickyNote className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
             onClick={undo}
             disabled={past.length === 0}
             aria-label="Undo"
@@ -832,6 +1012,19 @@ function EditorInner({ workflowId }: { workflowId: string }) {
           >
             <ShieldCheck className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Validate</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="share-workflow-btn"
+            onClick={() => setShareModalOpen(true)}
+            aria-label="Share workflow with a public link"
+            aria-pressed={shareModalOpen}
+            title="Share public link"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border fs-border hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">Share</span>
           </button>
 
           <button
@@ -1120,7 +1313,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
           <div className="border-t fs-border bg-white dark:bg-surface-1 shrink-0">
             <div className="h-9 px-3 flex items-center justify-between border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-1 overflow-x-auto">
-                {(['execution', 'logs', 'analytics', 'input', 'output', 'errors'] as const).map((tab) => (
+                {(['execution', 'logs', 'analytics', 'gates', 'input', 'output', 'errors'] as const).map((tab) => (
                   <button
                     key={tab}
                     type="button"
@@ -1160,14 +1353,16 @@ function EditorInner({ workflowId }: { workflowId: string }) {
                     ? 'h-72 sm:h-80 overflow-hidden'
                     : bottomTab === 'analytics'
                       ? 'h-80 sm:h-80 overflow-y-auto sm:overflow-hidden'
-                      : 'h-52 overflow-y-auto'
+                      : bottomTab === 'gates'
+                        ? 'h-72 sm:h-80 overflow-y-auto'
+                        : 'h-52 overflow-y-auto'
                 } p-4 text-xs`}
               >
                 {bottomTab === 'execution' && (
                   <div>
                     {!lastExecution ? (
                       <p className="text-slate-500">
-                        Click "Test Workflow" in the toolbar to run this workflow and inspect execution steps.
+                        Click &ldquo;Test Workflow&rdquo; in the toolbar to run this workflow and inspect execution steps.
                       </p>
                     ) : (
                       <div className="space-y-3">
@@ -1252,6 +1447,17 @@ function EditorInner({ workflowId }: { workflowId: string }) {
                   <WorkflowAnalyticsPanel
                     workflowId={workflowId}
                     refreshTrigger={analyticsRefreshKey}
+                  />
+                )}
+
+                {bottomTab === 'gates' && (
+                  <WorkflowGatesTab
+                    workflowId={workflowId}
+                    onSelectNode={(nodeId) => {
+                      selectNode(nodeId);
+                      setShowRightPanel(true);
+                    }}
+                    onOpenExecution={(execId) => navigate(`/executions/${execId}`)}
                   />
                 )}
 
@@ -1377,6 +1583,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
             className="w-80 xl:w-84 max-w-[92vw] shrink-0 border-l fs-border bg-white dark:bg-surface-1 shadow-xl xl:shadow-none flex flex-col z-30 xl:z-20 absolute xl:relative inset-y-0 right-0"
           >
             <VersionHistoryPanel
+              workflowId={workflowId}
               versions={versions}
               currentDraftVersionId={currentDraftVersionId}
               publishedVersionId={publishedVersionId}
@@ -1394,7 +1601,7 @@ function EditorInner({ workflowId }: { workflowId: string }) {
       {/* Workflow Settings Modal */}
       {settingsModalOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <div className="w-full max-w-md rounded-xl fs-raised p-6 shadow-xl space-y-4">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl fs-raised p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-semibold">Workflow Settings</h2>
               <button type="button" onClick={() => setSettingsModalOpen(false)} aria-label="Close">
@@ -1417,6 +1624,80 @@ function EditorInner({ workflowId }: { workflowId: string }) {
               />
               <span>Email notification on every successful execution</span>
             </label>
+
+            {/* F09 — Concurrency & queueing run settings */}
+            <div className="pt-3 border-t fs-border space-y-3">
+              <p className="text-sm font-semibold">Run Settings</p>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="workflow-max-concurrent-runs"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-200"
+                >
+                  Max concurrent runs
+                </label>
+                <input
+                  id="workflow-max-concurrent-runs"
+                  data-testid="max-concurrent-runs-input"
+                  type="number"
+                  min={1}
+                  value={maxRunsInput}
+                  onChange={(e) => setMaxRunsInput(e.target.value)}
+                  placeholder="Unlimited"
+                  className="w-full px-3 py-2 text-xs rounded-lg fs-inset"
+                />
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Leave empty for unlimited runs. New runs beyond the limit are queued or rejected below.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <span className="block text-xs font-medium text-slate-700 dark:text-slate-200">
+                  When the limit is reached
+                </span>
+                <div
+                  role="group"
+                  aria-label="Overflow policy"
+                  className="inline-flex items-center rounded-lg border fs-border bg-slate-50 dark:bg-surface-0 p-0.5"
+                >
+                  {(
+                    [
+                      { value: 'queue', label: 'Queue' },
+                      { value: 'reject', label: 'Reject' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      data-testid={`overflow-policy-${opt.value}`}
+                      onClick={() => setOverflowPolicyInput(opt.value)}
+                      aria-pressed={overflowPolicyInput === opt.value}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                        overflowPolicyInput === opt.value
+                          ? 'bg-white dark:bg-surface-2 text-slate-900 dark:text-slate-100 shadow-xs'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {overflowPolicyInput === 'queue'
+                    ? 'Queue — extra runs wait and start automatically when a slot frees up.'
+                    : 'Reject — extra runs fail immediately with a concurrency limit error.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSaveRunSettings}
+                disabled={savingRunSettings}
+                data-testid="save-run-settings-btn"
+                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 text-xs font-medium rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-60 text-white"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{savingRunSettings ? 'Saving...' : 'Save Run Settings'}</span>
+              </button>
+            </div>
+
             <div className="flex justify-end">
               <button
                 type="button"
@@ -1427,6 +1708,98 @@ function EditorInner({ workflowId }: { workflowId: string }) {
                 className="px-4 py-2 text-sm font-medium rounded-lg bg-accent text-white"
               >
                 Save Settings
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* F01 — Public Share Link Modal */}
+      {shareModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Share workflow"
+          data-testid="share-workflow-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+        >
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl fs-raised p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-semibold">Share Workflow</h2>
+              <button type="button" onClick={() => setShareModalOpen(false)} aria-label="Close">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Create a public, read-only link to this workflow. Anyone with the link can view it —
+              no account needed. Creating a new link replaces the previous one.
+            </p>
+
+            <label className="flex items-start gap-2 text-sm cursor-pointer">
+              <input
+                type="checkbox"
+                checked={shareStatsEnabled}
+                onChange={(e) => setShareStatsEnabled(e.target.checked)}
+                className="mt-1"
+              />
+              <span>
+                Show execution stats on the shared page
+                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                  Total, succeeded and failed run counts of the published version.
+                </span>
+              </span>
+            </label>
+
+            {shareUrl && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Active share link
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <code
+                    data-testid="share-url"
+                    className="flex-1 min-w-0 text-[11px] font-mono bg-white dark:bg-surface-0 px-2 py-2 rounded-lg border fs-border truncate select-all"
+                  >
+                    {shareUrl}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={copyShareUrl}
+                    aria-label="Copy share link"
+                    className="shrink-0 inline-flex items-center gap-1 min-h-11 px-3 py-2 text-xs font-medium rounded-lg bg-accent hover:bg-accent-deep text-white"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {shareUrl && (
+                <button
+                  type="button"
+                  onClick={handleRevokeShare}
+                  disabled={shareRevoking}
+                  data-testid="revoke-share-btn"
+                  className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 text-xs font-medium rounded-lg border border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-60"
+                >
+                  <Unlink className="w-3.5 h-3.5" />
+                  <span>{shareRevoking ? 'Revoking...' : 'Revoke link'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleCreateShare}
+                disabled={shareCreating}
+                data-testid="create-share-btn"
+                className="inline-flex items-center gap-1.5 min-h-11 px-3.5 py-2 text-xs font-semibold rounded-lg bg-accent hover:bg-accent-deep disabled:opacity-60 text-white"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>
+                  {shareCreating ? 'Creating...' : shareUrl ? 'Create new link' : 'Create share link'}
+                </span>
               </button>
             </div>
           </div>

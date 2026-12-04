@@ -1,30 +1,39 @@
 # Flow Studio
 
-Flow Studio is a single-owner-per-workspace visual workflow automation SaaS platform built with React, TypeScript, Tailwind CSS, React Flow (`@xyflow/react`), Express, SQLite (`node:sqlite`) / Supabase PostgreSQL migrations, Resend, Razorpay, and centralized **cronjob.org** scheduling.
+Flow Studio is a visual workflow automation platform built with **Next.js 16 (App Router)**, React 19, TypeScript, Tailwind CSS 4, React Flow (`@xyflow/react`), a dual-dialect database layer (**local SQLite** in development, **Supabase PostgreSQL with full Row-Level Security** in production), Resend email, Razorpay billing, and centralized **cronjob.org** scheduling.
 
 ## Architecture Highlights
-- **Single-Owner Personal Workspaces**: Every account provisions one isolated personal workspace (`UNIQUE(owner_user_id)`). No multi-user teams, invitations, or shared RBAC.
-- **Interactive Visual Builder**: `@xyflow/react` canvas with drag-and-drop node palette, auto-layout, zoom/fit, Undo/Redo history, version snapshots, portable JSON import/export, and bottom execution trace drawer.
-- **37 Executable Nodes**: Manual/Schedule/Webhook/App Event triggers, HTTP Request & Webhook Response, 8 Control Flow nodes (`if_else`, `switch`, `filter`, `loop`, `split_batches`, `merge`, `wait_delay`, `stop_error`), 20 Data Transformation nodes, and Core Connectors (Resend, Customer Supabase, Slack, Discord, Google Sheets/Gmail, Microsoft Outlook/Excel/SharePoint).
-- **Safe Expression Engine**: AST tokenizer and recursive-descent evaluator for `{{...}}` mappings — zero `eval` or `new Function`, prototype-pollution blocked.
-- **Encrypted Credential Vault**: AES-256-GCM encryption at rest; decrypted only inside the server execution runtime.
-- **SSRF & Secret Protection**: Private IPv4/IPv6, loopback, link-local, and metadata CIDR blocking on outbound requests.
-- **cronjob.org Centralized Scheduler**: Atomic `schedule_dispatch_claims` locking on `/api/internal/scheduler/dispatch` with `CRON_SECRET` verification.
+- **Supabase Auth + local auth (dual-mode)**: In production, signups/logins go through Supabase Auth — Supabase sends the built-in signup confirmation email (the ONLY mail Supabase sends). Every other email (execution alerts, member invitations, approval-gate links) goes through Resend. Locally, the app's own session auth (scrypt + SHA-256 session tokens) runs with zero configuration.
+- **Team Workspaces**: workspace members with `admin`/`editor`/`viewer` roles, email invitations, and additive RLS member policies on every workspace-scoped table.
+- **42 Executable Nodes + Canvas Notes**: triggers (manual/schedule/webhook), HTTP, webhook response, 8 control-flow nodes, 20 data transformations, core connectors (Resend, Supabase, Slack, Discord, Google, Microsoft), **approval gates**, **call-workflow (sub-workflows)**, **data store append/query** — plus non-executing **sticky notes**.
+- **20 New Platform Features**: public sharing links, team members & invitations, approval gates, sub-workflows, workspace environment variables (`{{env.NAME}}`), data store tables, in-app notification center, workflow trash (soft delete + restore/purge), per-workflow concurrency limits & queueing, version diff viewer, personal template library, connection health monitoring (auto-tests), global maintenance pause, audit log viewer, scheduler observability, TOTP two-factor auth, session manager, execution retention auto-purge, n8n workflow import, sticky notes.
+- **Billion-row-scale RLS model**: deny-by-default policies, a least-privilege `app_backend` role, per-request `SET LOCAL app.user_id` (transaction-scoped GUC), partial hot-path indexes, and SECURITY DEFINER bootstrap functions for every pre-auth path.
+- **Durable execution engine**: DAG execution with retries, `wait_delay` checkpoints, approval-gate parking, concurrency queueing, parent/child sub-workflow executions, SSE live log streaming.
+- **Encrypted credential vault** (AES-256-GCM), **SSRF firewall**, safe AST expression engine (zero `eval`).
+- **cronjob.org centralized scheduler**: one idempotent, atomically-claimed `POST /api/internal/scheduler/dispatch` endpoint drives schedules, resumes, queue pickups, connection auto-tests, and retention purges.
 
 ## Quick Start
 ```bash
-npm install
-cp .env.example .env
-npm run dev
+bun install
+bun run db:push     # initialize the local SQLite database
+bun run dev         # http://localhost:3000
 ```
-Open `http://localhost:3000`.
 
 ## Testing & Verification
 ```bash
-npm test
-npm run lint
-npm run build
+bun run test         # 53 tests: core modules + engine + full API isolation suite
+bun run lint
+bun run typecheck
 ```
 
+## Production (Vercel + Supabase + cronjob.org + Resend)
+See **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** for the complete step-by-step
+guide (Supabase migrations + role, Vercel environment variables, Supabase Auth
+signup emails, Resend domain, cronjob.org job, Google/Microsoft/Slack OAuth,
+Razorpay billing).
+
 ## Documentation
-See `/docs/` for full architecture, database migrations (`supabase/migrations/0001_initial_schema.sql`), API reference, cronjob.org setup, and deployment notes.
+See `/docs/` — architecture, API reference, feature spec, credential security,
+node specifications, connector development, troubleshooting, and deployment.
+Database migrations live in `supabase/migrations/` (0001 baseline + 0002
+collaboration/platform features; always additive — never edit an applied file).

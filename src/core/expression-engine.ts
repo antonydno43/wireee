@@ -9,6 +9,9 @@ export interface ExpressionScope {
     total: number;
   };
   vars?: Record<string, unknown>;
+  /** Workspace environment variables ({NAME: value}) — decrypted server-side
+   *  by the execution engine (F05); available as {{env.NAME}}. */
+  env?: Record<string, unknown>;
 }
 
 export interface ExpressionWarning {
@@ -387,6 +390,7 @@ class SafeParser {
         nodes: this.scope.nodes ?? {},
         loop: this.scope.loop,
         vars: this.scope.vars ?? {},
+        env: this.scope.env ?? {},
       };
       if (!(tok.value in rootMap)) {
         // Fallback: check inside input/prev object directly if user wrote {{amount}}
@@ -397,7 +401,7 @@ class SafeParser {
         }
         this.warnings.push({
           expression: this.rawExpr,
-          message: `Unknown root reference "${tok.value}". Use trigger, input, prev, nodes, loop, or vars.`,
+          message: `Unknown root reference "${tok.value}". Use trigger, input, prev, nodes, loop, vars, or env.`,
         });
         return this.parsePostfix(undefined, tok.value);
       }

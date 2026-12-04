@@ -154,7 +154,17 @@ export function GlobalSearchBar() {
   };
 
   const totalCount = flatItems.length;
-  let runningIdx = -1;
+  // Global running index across sections for keyboard navigation (activeIndex)
+  const makeIndexer = (start: number) => {
+    let i = start;
+    return () => i++;
+  };
+  const wfStart = 0;
+  const connStart = wfStart + (results?.workflows.length ?? 0);
+  const execStart = connStart + (results?.connections.length ?? 0);
+  const workflowIndex = makeIndexer(wfStart);
+  const connectionIndex = makeIndexer(connStart);
+  const executionIndex = makeIndexer(execStart);
 
   const dropdownContent = open && (
     <div
@@ -182,8 +192,7 @@ export function GlobalSearchBar() {
               </p>
               <div className="space-y-0.5">
                 {results.workflows.map((wf) => {
-                  runningIdx += 1;
-                  const idx = runningIdx;
+                  const idx = workflowIndex();
                   const selected = idx === activeIndex;
                   return (
                     <button
@@ -224,8 +233,7 @@ export function GlobalSearchBar() {
               </p>
               <div className="space-y-0.5">
                 {results.connections.map((conn) => {
-                  runningIdx += 1;
-                  const idx = runningIdx;
+                  const idx = connectionIndex();
                   const selected = idx === activeIndex;
                   return (
                     <button
@@ -266,8 +274,7 @@ export function GlobalSearchBar() {
               </p>
               <div className="space-y-0.5">
                 {results.executions.map((ex) => {
-                  runningIdx += 1;
-                  const idx = runningIdx;
+                  const idx = executionIndex();
                   const selected = idx === activeIndex;
                   return (
                     <button

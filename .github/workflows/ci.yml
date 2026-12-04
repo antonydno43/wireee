@@ -16,5 +16,5 @@ jobs:
           bun-version: latest
       - run: bun install --frozen-lockfile
       - run: bun run lint
-      - run: bun test src/core/__tests__/*.test.ts server/engine/__tests__/*.test.ts
-      - run: bun run build
+      - run: bun run typecheck
+      - run: bun run test

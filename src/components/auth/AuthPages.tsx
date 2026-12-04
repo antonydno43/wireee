@@ -6,6 +6,7 @@ import { ArrowRight, GitBranch, Lock, Mail, Moon, Sun, User } from 'lucide-react
 import { BRAND_CONFIG } from '../../config/brand';
 import type { UserProfile } from '../../core/types';
 import { apiFetch, setAuthToken } from '../../lib/api';
+import { getSupabaseBrowserClient } from '../../lib/supabase-browser';
 import { useRouter } from '../../lib/router';
 import { useAppStore } from '../../stores/useAppStore';
 
@@ -13,6 +14,30 @@ const loginSchema = z.object({
   email: z.string().email('Enter a valid email address'),
   password: z.string().min(1, 'Password is required'),
 });
+
+// E6 — client-side password strength scoring (0–5):
+// length >= 8 (+1), length >= 12 (+1), upper + lower case (+1),
+// digit (+1), symbol (+1).
+const PASSWORD_STRENGTH_SEGMENTS = [1, 2, 3, 4, 5];
+const PASSWORD_STRENGTH_LABELS = ['Weak', 'Weak', 'Fair', 'Good', 'Strong', 'Excellent'];
+
+function passwordStrengthScore(password: string): number {
+  let score = 0;
+  if (password.length >= 8) score += 1;
+  if (password.length >= 12) score += 1;
+  if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
+  if (/\d/.test(password)) score += 1;
+  if (/[^A-Za-z0-9]/.test(password)) score += 1;
+  return score;
+}
+
+function passwordStrengthStyle(score: number): { bar: string; text: string } {
+  if (score <= 1) return { bar: 'bg-rose-500', text: 'text-rose-600' };
+  if (score === 2) return { bar: 'bg-amber-500', text: 'text-amber-600' };
+  if (score === 3) return { bar: 'bg-sky-500', text: 'text-sky-600' };
+  if (score === 4) return { bar: 'bg-emerald-500', text: 'text-emerald-500' };
+  return { bar: 'bg-emerald-600', text: 'text-emerald-600' };
+}
 
 const signupSchema = z.object({
   fullName: z.string().min(2, 'Full name is required'),
@@ -45,18 +70,44 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
     defaultValues: { token: urlToken, password: '' },
   });
 
+  // E6 — live password strength meter value for the signup form
+  const signupPassword = signupForm.watch('password') || '';
+  const signupPasswordScore = passwordStrengthScore(signupPassword);
+  const signupPasswordStyle = passwordStrengthStyle(signupPasswordScore);
+
+  const fetchMeAndEnter = async () => {
+    const me = await apiFetch<{ user: UserProfile }>('/api/auth/me');
+    setUser(me.user);
+    navigate('/dashboard', true);
+  };
+
   const handleLogin = async (values: z.infer<typeof loginSchema>) => {
     setServerError('');
     setSubmitting(true);
     try {
-      const data = await apiFetch<{ token: string; user: UserProfile }>('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify(values),
-      });
-      setAuthToken(data.token);
-      setUser(data.user);
+      const sb = getSupabaseBrowserClient();
+      if (sb) {
+        // Production identity: Supabase Auth (JWT bearer tokens)
+        const { data, error } = await sb.auth.signInWithPassword({
+          email: values.email,
+          password: values.password,
+        });
+        if (error || !data.session) {
+          setServerError(error?.message || 'Invalid email or password.');
+          return;
+        }
+        setAuthToken(data.session.access_token);
+        await fetchMeAndEnter();
+      } else {
+        const data = await apiFetch<{ token: string; user: UserProfile }>('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify(values),
+        });
+        setAuthToken(data.token);
+        setUser(data.user);
+      }
       addToast({ type: 'success', title: 'Signed in to Flow Studio' });
-      navigate('/dashboard', true);
+      if (!getSupabaseBrowserClient()) navigate('/dashboard', true);
     } catch (err) {
       setServerError(err instanceof Error ? err.message : 'Login failed.');
     } finally {
@@ -68,6 +119,35 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
     setServerError('');
     setSubmitting(true);
     try {
+      const sb = getSupabaseBrowserClient();
+      if (sb) {
+        // Production identity: Supabase Auth — Supabase sends its built-in
+        // signup confirmation email; nothing else in the product emails via
+        // Supabase (automation mail goes through Resend).
+        const { data, error } = await sb.auth.signUp({
+          email: values.email,
+          password: values.password,
+          options: { data: { full_name: values.fullName } },
+        });
+        if (error) {
+          setServerError(error.message);
+          return;
+        }
+        if (data.session) {
+          setAuthToken(data.session.access_token);
+          await fetchMeAndEnter();
+          addToast({
+            type: 'success',
+            title: 'Personal workspace created',
+            message: 'Your private automation workspace is ready.',
+          });
+        } else {
+          setInfoMessage(
+            'Confirmation email sent. Check your inbox and confirm your email to activate your workspace.'
+          );
+        }
+        return;
+      }
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata';
       const data = await apiFetch<{ token: string; user: UserProfile }>('/api/auth/signup', {
         method: 'POST',
@@ -93,6 +173,17 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
     setInfoMessage('');
     setSubmitting(true);
     try {
+      const sb = getSupabaseBrowserClient();
+      if (sb) {
+        const redirectTo = `${window.location.origin}/#/reset-password`;
+        const { error } = await sb.auth.resetPasswordForEmail(values.email, { redirectTo });
+        if (error) {
+          setServerError(error.message);
+          return;
+        }
+        setInfoMessage('Password reset email sent. Check your inbox for the recovery link.');
+        return;
+      }
       const res = await apiFetch<{ message: string }>('/api/auth/forgot-password', {
         method: 'POST',
         body: JSON.stringify(values),
@@ -109,6 +200,23 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
     setServerError('');
     setSubmitting(true);
     try {
+      const sb = getSupabaseBrowserClient();
+      if (sb) {
+        // Arrived via the Supabase recovery link (session already present)
+        const { data: sessData } = await sb.auth.getSession();
+        if (!sessData.session) {
+          setServerError('Open the reset link from your email before setting a new password.');
+          return;
+        }
+        const { error } = await sb.auth.updateUser({ password: values.password });
+        if (error) {
+          setServerError(error.message);
+          return;
+        }
+        addToast({ type: 'success', title: 'Password updated', message: 'Sign in with your new password.' });
+        navigate('/login', true);
+        return;
+      }
       await apiFetch('/api/auth/reset-password', {
         method: 'POST',
         body: JSON.stringify(values),
@@ -347,6 +455,28 @@ export function AuthPages({ mode }: { mode: 'login' | 'signup' | 'forgot' | 'res
                 </div>
                 {signupForm.formState.errors.password && (
                   <p className="mt-1 text-xs text-rose-600">{signupForm.formState.errors.password.message}</p>
+                )}
+                {signupPassword.length > 0 && (
+                  <div className="mt-2">
+                    <div className="flex items-center gap-1" aria-hidden="true">
+                      {PASSWORD_STRENGTH_SEGMENTS.map((segment) => (
+                        <span
+                          key={segment}
+                          className={`h-1 flex-1 rounded-full transition-colors ${
+                            segment <= signupPasswordScore
+                              ? signupPasswordStyle.bar
+                              : 'bg-slate-200 dark:bg-slate-700'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <p
+                      className={`mt-1 text-xs font-medium ${signupPasswordStyle.text}`}
+                      aria-live="polite"
+                    >
+                      Password strength: {PASSWORD_STRENGTH_LABELS[signupPasswordScore]}
+                    </p>
+                  </div>
                 )}
               </div>
 

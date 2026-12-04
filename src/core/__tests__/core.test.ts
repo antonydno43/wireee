@@ -64,7 +64,7 @@ test('resolveValueDeep resolves nested JSON objects and arrays safely', () => {
   });
 });
 
-test('node registry includes all core triggers, control flow, and 20 transforms', () => {
+test('node registry includes all core triggers, control flow, 20 transforms, and the platform feature nodes', () => {
   const types = new Set(NODE_REGISTRY.map((n) => n.type));
   assert.ok(types.has('manual_trigger'));
   assert.ok(types.has('schedule_trigger'));
@@ -77,8 +77,15 @@ test('node registry includes all core triggers, control flow, and 20 transforms'
   assert.ok(types.has('merge'));
   assert.ok(types.has('wait_delay'));
   assert.ok(types.has('stop_error'));
+  // Platform feature nodes (docs/FEATURES_SPEC.md)
+  assert.ok(types.has('approval_gate'));
+  assert.ok(types.has('call_workflow'));
+  assert.ok(types.has('data_store_append'));
+  assert.ok(types.has('data_store_query'));
+  assert.ok(types.has('sticky_note'));
   const dataNodes = NODE_REGISTRY.filter((n) => n.category === 'data');
-  assert.equal(dataNodes.length, 20);
+  // 20 data transforms + data_store_append + data_store_query + sticky_note
+  assert.equal(dataNodes.length, 23);
 });
 
 test('graph validator catches missing triggers, cycles, invalid ports, and validates clean DAGs', () => {

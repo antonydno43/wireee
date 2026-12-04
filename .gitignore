@@ -1,10 +1,35 @@
+# dependencies
 node_modules/
+
+# builds
 build/
 dist/
 coverage/
+.next/
+out/
+
+# local databases & runtime data
+.data/
+db/
+
+# misc
 .DS_Store
 *.log
+.playwright-cli/
+tool-results/
+
+# env files (never commit secrets)
 .env*
 !.env.example
-.data/
-.playwright-cli/
+
+# sandbox / hosting-plane artifacts (not part of the application)
+.zscripts/
+Caddyfile
+upload/
+tests/
+mini-services/
+skills/AGENTS.md
+AGENTS.md
+dev.log
+.zscripts/dev.pid
+skills/

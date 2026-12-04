@@ -4,11 +4,30 @@ export function isSupabaseConfigured(): boolean {
   return Boolean(url?.trim() && secretKey?.trim());
 }
 
+export function isDatabasePostgres(): boolean {
+  const url = process.env.DATABASE_URL?.trim() || '';
+  return url.startsWith('postgres://') || url.startsWith('postgresql://');
+}
+
+export function isSupabaseAuthMode(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
+  );
+}
+
 export function getProviderConfigurationStatus() {
   return {
     supabase: {
       configured: isSupabaseConfigured(),
       hasServiceRole: Boolean(process.env.SUPABASE_SECRET_KEY?.trim()),
+    },
+    supabaseAuth: {
+      // Production identity: Supabase Auth built-in signup confirmation emails
+      configured: isSupabaseAuthMode(),
+      signUpEmailsViaSupabase: isSupabaseAuthMode(),
+    },
+    postgres: {
+      configured: isDatabasePostgres(),
     },
     resend: {
       configured: Boolean(process.env.RESEND_API_KEY?.trim()),

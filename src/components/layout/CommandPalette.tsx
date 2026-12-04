@@ -5,6 +5,7 @@ import {
   Command,
   CornerDownLeft,
   CreditCard,
+  Database,
   LayoutDashboard,
   LayoutTemplate,
   Moon,
@@ -13,6 +14,7 @@ import {
   Search,
   Settings,
   Sun,
+  Trash2,
   Workflow,
   X,
 } from 'lucide-react';
@@ -65,6 +67,10 @@ function renderItemIcon(item: CommandPaletteItem, theme: 'light' | 'dark') {
       ) : (
         <Moon className="w-4 h-4 text-slate-500 shrink-0" />
       );
+    case 'action-go-data-store':
+      return <Database className="w-4 h-4 text-teal-500 dark:text-teal-400 shrink-0" />;
+    case 'action-go-trash':
+      return <Trash2 className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0" />;
     default:
       return <Command className="w-4 h-4 text-slate-400 shrink-0" />;
   }

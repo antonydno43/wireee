@@ -184,6 +184,9 @@ export interface ExecutionContext {
     index: number;
     total: number;
   };
+  /** Decrypted workspace environment variables ({NAME: value}) — resolved once
+   *  per execution by the engine (F05) and exposed as {{env.NAME}}. */
+  env?: Record<string, unknown>;
   currentNodeId: string;
   startedAt: string;
   timezone: string;
