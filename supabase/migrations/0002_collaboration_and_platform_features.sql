@@ -704,6 +704,13 @@ $$;
 -- F03: POST /api/gates/[token]/decide (public decide-by-token). `p_token` is
 -- the RAW gate token from the email link; token_hash is its SHA-256 hex
 -- (app convention: crypto.createHash('sha256').update(raw).digest('hex')).
+-- The hash uses the CORE built-in sha256() (pg_catalog, PG 11+) instead of
+-- pgcrypto's digest(): hosted platforms like Supabase install pgcrypto into
+-- the `extensions` schema, so digest() is invisible to a function that pins
+-- SET search_path = public and CREATE fails with
+-- 42883: function digest(text, unknown) does not exist.
+-- sha256(convert_to(p_token, 'UTF8')) is byte-identical to
+-- digest(p_token, 'sha256') and to the Node.js convention above.
 -- Only PENDING gates resolve; the caller checks the workflow/execution state
 -- and performs the decide + resume under the returned owner identity.
 CREATE OR REPLACE FUNCTION public.resolve_public_gate(p_token text)
@@ -717,7 +724,7 @@ AS $$
   FROM public.execution_gates g
   JOIN public.executions e ON e.id = g.execution_id
   JOIN public.workspaces ws ON ws.id = e.workspace_id
-  WHERE g.token_hash = encode(digest(p_token, 'sha256'), 'hex')
+  WHERE g.token_hash = encode(sha256(convert_to(p_token, 'UTF8')), 'hex')
     AND g.status = 'pending';
 $$;
 
