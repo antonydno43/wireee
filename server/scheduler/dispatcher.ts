@@ -427,7 +427,7 @@ export async function runSchedulerPass(referenceNow = new Date()): Promise<Sched
   try {
     const queuedRows = await withSystem((db) =>
       db.all<QueuedExecutionRow>(
-        `SELECT e.id, e.workspace_id, e.workflow_id, e.workflow_version_id, e.trigger_type, e.trigger_data, e.checkpoint_state, w.owner_user_id, w.timezone
+        `SELECT e.id, e.workspace_id, e.workflow_id, e.workflow_version_id, e.trigger_type, e.trigger_data, e.checkpoint_state, ws.owner_user_id, ws.timezone
          FROM executions e
          JOIN workflows w ON w.id = e.workflow_id
          JOIN workspaces ws ON ws.id = e.workspace_id
@@ -509,14 +509,21 @@ export async function runSchedulerPass(referenceNow = new Date()): Promise<Sched
         owner_user_id: string;
       }>;
       if (isPostgresMode()) {
-        dueConnections = await callPgFunction<{
-          id: string;
-          workspace_id: string;
-          provider: string;
-          connection_name: string;
-          encrypted_credentials: string;
-          owner_user_id: string;
-        }>('public.get_auto_test_connections', [referenceNow.toISOString()]);
+        // public.get_auto_test_connections returns connection_id /
+        // encrypted_credentials / provider columns (0002 migration) —
+        // normalized here into the row shape this pass works with.
+        const rows = await callPgFunction<Record<string, unknown>>(
+          'public.get_auto_test_connections',
+          [referenceNow.toISOString()]
+        );
+        dueConnections = rows.map((r) => ({
+          id: String(r.connection_id ?? r.id ?? ''),
+          workspace_id: String(r.workspace_id ?? ''),
+          provider: String(r.provider ?? ''),
+          connection_name: String(r.connection_name ?? `${r.provider ?? 'connection'} connection`),
+          encrypted_credentials: String(r.encrypted_credentials ?? ''),
+          owner_user_id: String(r.owner_user_id ?? ''),
+        }));
       } else {
         dueConnections = await withSystem((db) =>
           db.all(

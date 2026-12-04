@@ -8,9 +8,9 @@ coverage/
 .next/
 out/
 
-# local databases & runtime data
-.data/
-db/
+# local databases & runtime data (root only — server/db/ is source code)
+/.data/
+/db/
 
 # misc
 .DS_Store
@@ -33,3 +33,4 @@ AGENTS.md
 dev.log
 .zscripts/dev.pid
 skills/
+*.tsbuildinfo
