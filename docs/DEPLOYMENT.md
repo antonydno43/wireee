@@ -23,60 +23,60 @@ Open **SQL Editor** in the Supabase dashboard and run:
 | 1 | `supabase/migrations/0001_initial_schema.sql` | All tables, indexes, the `app_backend` role, RLS policies (deny-by-default), SECURITY DEFINER auth helpers, the `workspace-files` storage bucket |
 | 2 | `supabase/migrations/0002_collaboration_and_platform_features.sql` | The 20 new feature tables (members, invitations, shares, gates, variables, data store, notifications, templates, scheduler runs…), member-access policies, public-ingress SECURITY DEFINERs, TOTP helpers |
 | 3 | `supabase/migrations/0003_supabase_identity_resolution.sql` | The `resolve_supabase_identity` SECURITY DEFINER — links a verified Supabase Auth subject to its application user (required for Supabase-Auth logins; without it the server cannot resolve Supabase identities under RLS) |
+| 4 | `supabase/migrations/0004_supabase_zero_config_login.sql` | The zero-config database login — sets the `wireee_app` login role's password to your service_role key so the server builds its own database connection from `NEXT_PUBLIC_SUPABASE_URL` + `SUPABASE_SECRET_KEY` alone (**no `DATABASE_URL` needed on Vercel**) |
 
-> **Never edit an applied migration.** All three files are idempotent (safe to
-> re-run). New schema changes always go in a NEW `0004_*.sql` file.
+> **Never edit an applied migration.** All four files are idempotent (safe to
+> re-run). New schema changes always go in a NEW `0005_*.sql` file.
 
-### 1.3 Create the least-privilege database login (required)
-The app must NOT connect as `postgres` (table owners bypass RLS by design).
-In **SQL Editor**, run (choose a strong password — **letters and digits only**:
-an apostrophe `'` breaks the SQL quoting, and characters like `@ : / # ?` must
-be URL-encoded when pasted into the connection URI below, so avoid them):
+### 1.3 Database login — zero-config mode (no DATABASE_URL)
+The app builds its OWN database connection from the Supabase variables it
+already needs (`NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`): the pooler
+username is `wireee_app.<PROJECT-REF>`, the pooler host is discovered at
+runtime, and the database password is `SUPABASE_SECRET_KEY` (or the optional
+`SUPABASE_DB_PASSWORD`). **You never set `DATABASE_URL`.**
+
+The ONLY database step is applying **migration 0004** above. It contains ONE
+placeholder you must replace before running: `<YOUR_SUPABASE_SECRET_KEY>` →
+your **service_role key** (Project Settings → API — the SAME value as the
+`SUPABASE_SECRET_KEY` variable on Vercel, a long `eyJ...` string). The
+migration refuses to run with the placeholder unreplaced, so a copy-paste
+mistake cannot silently half-work. (Full SQL in the migration file — the
+essence:)
 
 ```sql
-CREATE ROLE wireee_app LOGIN PASSWORD '<YOUR_STRONG_DB_PASSWORD>';
+DO $$
+DECLARE pw text := '<YOUR_SUPABASE_SECRET_KEY>';  -- replace with your service_role key
+BEGIN
+  IF pw LIKE '<%>' THEN
+    RAISE EXCEPTION 'replace <YOUR_SUPABASE_SECRET_KEY> and run again';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'wireee_app') THEN
+    EXECUTE format('CREATE ROLE wireee_app LOGIN PASSWORD %L', pw);
+  ELSE
+    EXECUTE format('ALTER ROLE wireee_app WITH LOGIN PASSWORD %L', pw);
+  END IF;
+END $$;
 GRANT app_backend TO wireee_app;
 ```
 
-> **This step is not optional and must SUCCEED.** The pooler username in
-> `DATABASE_URL` (below) references this exact role. If the SQL editor shows
-> ANY error, the role was NOT created and every authenticated API call will
-> answer `503 Database connection failed` — the Vercel function logs show
-> `(EAUTHQUERY) user not found in the database` (the missing role is reported
-> by the pooler itself, not by a wrong password). Re-run the two statements;
-> to change the password later use
-> `ALTER ROLE wireee_app WITH LOGIN PASSWORD '<new-password>';` and update the
-> value on Vercel (a redeploy applies it).
+> **Why the service key as the database password?** `wireee_app` stays a
+> least-privilege role (member of `app_backend` — RLS still applies to every
+> table), and anyone holding the service_role key can already read the same
+> data through PostgREST. To use a different database password, put it in the
+> quotes, set `SUPABASE_DB_PASSWORD` on Vercel to the same value, and redeploy.
 
-Then in **Project Settings → Database → Connection string → URI**, take the
-**Session pooler** URI (port `5432`, host `aws-0-<region>.pooler.supabase.com`).
-Its username looks like `postgres.<PROJECT-REF>` — replace ONLY the role part
-(`postgres`) with your custom role (`wireee_app`), keeping `.<PROJECT-REF>`
-exactly as Supabase wrote it:
+**Then on Vercel: you can simply DELETE the `DATABASE_URL` variable** (if you
+set one earlier) and redeploy — the zero-config connection takes over. Even
+without deleting it the app keeps working: a `DATABASE_URL` that fails to
+connect (missing role, password mismatch…) is **bypassed automatically** in
+favor of the zero-config connection. A `DATABASE_URL` that DOES connect is
+always preferred (self-hosted Postgres setups keep working unchanged).
 
-```
-DATABASE_URL=postgresql://wireee_app.<PROJECT-REF>:<YOUR_STRONG_DB_PASSWORD>@aws-0-<region>.pooler.supabase.com:5432/postgres
-```
-
-> The pooler username format is `<ROLE>.<PROJECT-REF>` — e.g. if the URI
-> Supabase shows is `postgres.abcdefghijk`, your value becomes
-> `wireee_app.abcdefghijk`.
->
-> **`postgres.wireee_app` is NOT a valid username.** The pooler would read it
-> as tenant `wireee_app` and every database call fails with
-> `(ENOTFOUND) tenant/user postgres.wireee_app not found` — the app answers
-> `503 Database connection failed` on every authenticated endpoint.
-
-That is the value you set on Vercel. (The app sets
-`SET LOCAL app.user_id` per request inside transactions, so the RLS
-policies scope every query to the caller's workspaces.)
-
-> **Verify — no Vercel logs needed:** after deploying, open
-> `https://<your-app>.vercel.app/api/health` in a browser. `database`
-> reports the parsed login role, the pooler host, whether the connection
-> works (`connected`), and any missing migration/grant in `problems`
-> (plain English). `connected: true` with an empty `problems` list is the
-green light for signups.
+> **Verify — no Vercel logs needed:** open
+> `https://<your-app>.vercel.app/api/health`. `database.source` shows which
+> connection is in use (`auto` = zero-config), `database.connected` must be
+> `true`, and `database.problems` must be empty. It names exactly what is
+> missing (role, migration, grant) if anything is.
 
 ### 1.4 Auth (built-in Supabase mail for signup emails)
 1. **Authentication → Providers → Email**: keep Email enabled.
@@ -113,10 +113,12 @@ Add every variable to **Production** and **Preview**:
 | Variable | Value / notes |
 |---|---|
 | `APP_URL` | `https://<your-app>.vercel.app` (your final domain — used in share links, gate emails, OAuth redirects) |
-| `DATABASE_URL` | The `wireee_app.<PROJECT-REF>` session-pooler URI from §1.3 (NOT `postgres.wireee_app`) |
-| `NEXT_PUBLIC_SUPABASE_URL` | From §1.4 |
+| `NEXT_PUBLIC_SUPABASE_URL` | From §1.4 — together with `SUPABASE_SECRET_KEY` this is ALL the database config you need (zero-config mode, §1.3 + migration 0004) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | From §1.4 |
-| `SUPABASE_SECRET_KEY` | service_role key from §1.4 |
+| `SUPABASE_SECRET_KEY` | service_role key from §1.4 — also the database password set by migration 0004 |
+| `SUPABASE_DB_PASSWORD` | Optional — overrides `SUPABASE_SECRET_KEY` as the database password (set it to the SAME value you put in the migration 0004 quotes, then redeploy) |
+| `SUPABASE_POOLER_HOST` | Optional — pins the session pooler hostname (e.g. `aws-0-ap-southeast-1.pooler.supabase.com`) when auto-discovery cannot find your project's region |
+| `DATABASE_URL` | **Optional — normally omit it.** Zero-config mode (§1.3) is the default. Set only for self-hosted Postgres or to pin a specific connection; a value that fails to connect is bypassed automatically when the zero-config connection is available |
 | `CREDENTIAL_ENCRYPTION_KEY` | **Required.** 64-char hex key: `openssl rand -hex 32` (encrypts stored connection credentials) |
 | `CRON_SECRET` | **Required.** Strong random string: `openssl rand -hex 24` (protects the scheduler dispatch endpoint) |
 | `RESEND_API_KEY` | From §3 (all product/automation mail) |
@@ -218,10 +220,11 @@ configured.
 | API returns 401 right after signup | Confirm email first (Supabase Auth), or disable "Confirm email" in Supabase for testing |
 | Webhooks/schedules never fire | cronjob.org job active? Header exactly `Authorization: Bearer <CRON_SECRET>`? Check Settings → Scheduler |
 | Connection credentials rejected | `CREDENTIAL_ENCRYPTION_KEY` missing/changed (must be stable across deploys) |
-| Database errors after deploy | Run migrations 0001 + 0002 + 0003 in order; `DATABASE_URL` must use the `wireee_app.<PROJECT-REF>` pooler username (§1.3). Open `/api/health` — `database.problems` names exactly what is missing |
-| API returns **503 Database connection failed** (or logs `(ENOTFOUND) tenant/user ... not found`) | `DATABASE_URL` username is wrong — the pooler format is `<ROLE>.<PROJECT-REF>` (e.g. `wireee_app.abcdefghijk`). `postgres.wireee_app` and `wireee_app` alone are both invalid. Fix the value on Vercel → it redeploys automatically |
-| API returns **503 Database connection failed** (logs: `(EAUTHQUERY) user not found in the database`) | The `wireee_app` login role does **not exist** — the §1.3 `CREATE ROLE wireee_app LOGIN PASSWORD '...'; GRANT app_backend TO wireee_app;` was skipped, or the SQL editor showed an error (e.g. an apostrophe in the password). Re-run §1.3 with the SAME password as in `DATABASE_URL` — no redeploy needed once the role exists. Confirm via `/api/health` (`database.connected: true`) |
-| API returns **503 Database connection failed** with `password authentication failed` in the logs | The password in `DATABASE_URL` doesn't match the one set in `CREATE ROLE wireee_app LOGIN PASSWORD '...'`. Reset it with `ALTER ROLE wireee_app WITH LOGIN PASSWORD '<new>';` and update Vercel |
+| Database errors after deploy | Run migrations 0001 + 0002 + 0003 + 0004 in order (0004 = the zero-config login, §1.3). Open `/api/health` — `database.problems` names exactly what is missing |
+| API returns **503 Database connection failed** (or logs `(ENOTFOUND) tenant/user ... not found`) | The pooler username is malformed — the format is `<ROLE>.<PROJECT-REF>` (e.g. `wireee_app.abcdefghijk`); `postgres.wireee_app` and `wireee_app` alone are invalid. With zero-config mode you never write a username at all — prefer that (§1.3) |
+| API returns **503 Database connection failed** (logs: `(EAUTHQUERY) user not found in the database`) | The `wireee_app` login role does **not exist** — migration 0004 was not run (or was pasted without replacing `<YOUR_SUPABASE_SECRET_KEY>` — it refuses to run, check the SQL editor output). Apply migration 0004 (§1.3) and re-check `/api/health` |
+| API returns **503 Database connection failed** (logs: `password authentication failed for user "wireee_app"`) | The database password ≠ the app's connection password. Zero-config mode uses `SUPABASE_SECRET_KEY` (or `SUPABASE_DB_PASSWORD`) — re-run migration 0004 with EXACTLY that value in the quotes. If you insist on `DATABASE_URL`, make its password match `ALTER ROLE wireee_app WITH LOGIN PASSWORD '<same>'` |
+| Zero-config connection cannot find the pooler (`/api/health` error mentions no pooler host answered) | Your project's region is not in the built-in host list — set `SUPABASE_POOLER_HOST` to your session pooler hostname (Project Settings → Database → Connection string → URI), or set `DATABASE_URL` manually |
 | `GET /api/auth/me` returns 500 right after Supabase sign-in | Migration 0003 (`resolve_supabase_identity`) not applied yet, or `DATABASE_URL` missing/wrong on the server — open `/api/health` first (it reports the DB role, migrations and grants); a 503 with a reason in the body names the exact fix |
 | Emails not sending | `RESEND_API_KEY` / `RESEND_FROM_EMAIL` (verified domain) on Vercel |
 | OAuth popup error | Redirect URI must be exactly `https://<domain>/api/oauth/callback` |
@@ -241,3 +244,7 @@ bun run lint && bun run typecheck
 Local auth is the app's own session system (no Supabase env needed). All
 features work locally; provider-driven mail/OAuth/billing degrade
 gracefully when their env keys are absent.
+
+> Setting `NEXT_PUBLIC_SUPABASE_URL` in `.env` switches the server to the
+> Supabase Postgres backend (zero-config connection, §1.3 — requires
+> migration 0004). Keep `.env` empty for the local SQLite database.

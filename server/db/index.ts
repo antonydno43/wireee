@@ -8,13 +8,19 @@ export type { DbClient, DbRow, DbRunResult } from './types';
 
 /**
  * Dual-database entry point (see supabase/migrations/0001 "CONNECTION
- * CONTRACT"):
+ * CONTRACT").
  *
  *  - SQLite (local dev / self-host, no DATABASE_URL or `file:` URL): every
  *    scope resolves to the shared `getSqliteClient()` handle; identity is
  *    enforced at the application layer (queries scoped by workspace_id).
  *
- *  - Postgres (Supabase production, `postgres://` DATABASE_URL):
+ *  - Postgres (Supabase production): either an explicit `postgres://`
+ *    DATABASE_URL, or the ZERO-CONFIG connection derived from the Supabase
+ *    env (username `wireee_app.<PROJECT-REF>`, host discovered at runtime,
+ *    password from SUPABASE_SECRET_KEY / SUPABASE_DB_PASSWORD — requires
+ *    migration 0004; a broken DATABASE_URL is bypassed automatically). See
+ *    resolvePgPool() + docs/DEPLOYMENT.md §1.3.
+ *
  *      - `withUser(userId, fn)` opens a transaction and sets
  *        `SET LOCAL app.user_id = <uuid>` so every RLS policy scopes rows to
  *        that user's workspaces (the GUC pattern from migration 0001; unset
@@ -125,63 +131,331 @@ function getDatabaseLoginRole(): string | null {
 export function describeDbConnectionError(err: unknown): string | null {
   if (!isDbConnectionError(err)) return null;
   const msg = String((err as { message?: string })?.message ?? '').toLowerCase();
-  const role = getDatabaseLoginRole() ?? 'wireee_app';
+  const role = getDatabaseLoginRole() ?? AUTO_DB_ROLE;
   if (msg.includes('user not found in the database') || msg.includes('eauthquery')) {
     return (
-      'Database connection failed: the Supabase pooler reports "user not found in the database" ' +
-      `— the login role for the DATABASE_URL username ("${role}") does not exist. ` +
-      `Run this in the Supabase SQL editor (docs/DEPLOYMENT.md §1.3): ` +
-      `CREATE ROLE ${role} LOGIN PASSWORD '<password>'; GRANT app_backend TO ${role}; ` +
-      `— with the SAME password as in DATABASE_URL. No redeploy needed once the role exists.`
+      'Database connection failed: the Supabase pooler reports "user not found in the database" — ' +
+      `the login role "${role}" does not exist. Run migration 0004 ` +
+      '(supabase/migrations/0004_supabase_zero_config_login.sql — docs/DEPLOYMENT.md §1.3) in the ' +
+      `Supabase SQL editor with your SUPABASE_SECRET_KEY as the password, or manually: CREATE ROLE ${role} ` +
+      "LOGIN PASSWORD '<your SUPABASE_SECRET_KEY>'; GRANT app_backend TO ${role};"
     );
   }
   if (msg.includes('tenant/user')) {
     return (
-      'Database connection failed: the DATABASE_URL pooler username is malformed — ' +
-      'the format is <ROLE>.<PROJECT-REF> (e.g. wireee_app.abcdefghijk). ' +
-      'See docs/DEPLOYMENT.md §1.3.'
+      'Database connection failed: the pooler username is malformed — the format is ' +
+      '<ROLE>.<PROJECT-REF> (e.g. wireee_app.abcdefghijk). See docs/DEPLOYMENT.md §1.3.'
     );
   }
   if (msg.includes('password authentication failed')) {
     return (
-      `Database connection failed: the password in DATABASE_URL does not match the ` +
-      `login role's password. Reset it in the Supabase SQL editor ` +
-      `(ALTER ROLE ${role} WITH LOGIN PASSWORD '<password>';) and update the value on ` +
-      'Vercel (docs/DEPLOYMENT.md §1.3).'
+      'Database connection failed: password authentication failed for the login role ' +
+      `"${role}". The database password must match the app's connection: in zero-config mode ` +
+      '(no DATABASE_URL) that is SUPABASE_SECRET_KEY (or SUPABASE_DB_PASSWORD) — re-run migration ' +
+      '0004 with EXACTLY that value in the quotes; if you set DATABASE_URL, its password must match ' +
+      "the role's password (docs/DEPLOYMENT.md §1.3)."
     );
   }
   return (
-    'Database connection failed: DATABASE_URL is missing or misconfigured on the server ' +
-    '(see docs/DEPLOYMENT.md §1.3).'
+    'Database connection failed: the database is unreachable with the configured credentials ' +
+    '(see docs/DEPLOYMENT.md §1.3 + §7).'
   );
 }
 
 // ---------------------------------------------------------------------------
-// Postgres pool
+// Postgres pool — explicit DATABASE_URL, or the zero-config Supabase
+// connection derived from the Supabase env (docs/DEPLOYMENT.md §1.3)
 // ---------------------------------------------------------------------------
 
 type PgSql = ReturnType<typeof postgres>;
 type PgRowList = DbRow[] & { count: number };
 
-let pgPool: PgSql | null = null;
+/** Login role of the zero-config connection (created by migration 0004). */
+const AUTO_DB_ROLE = 'wireee_app';
 
-function getPgPool(): PgSql {
-  const url = process.env.DATABASE_URL?.trim();
-  if (!url) {
-    throw new Error('DATABASE_URL must be set to a postgres:// URL in Postgres mode.');
+/**
+ * Known Supabase session-pooler hosts. Pooler tenants are REGION-scoped —
+ * connecting to the wrong region answers `(ENOTFOUND) tenant/user ... not
+ * found`, so the zero-config connection probes these in PARALLEL, once per
+ * process; the project's region answers at the auth stage.
+ */
+const KNOWN_POOLER_HOSTS = [
+  'aws-0-ap-northeast-2.pooler.supabase.com',
+  'aws-0-ap-northeast-1.pooler.supabase.com',
+  'aws-1-ap-northeast-1.pooler.supabase.com',
+  'aws-0-ap-southeast-1.pooler.supabase.com',
+  'aws-1-ap-southeast-1.pooler.supabase.com',
+  'aws-0-ap-southeast-2.pooler.supabase.com',
+  'aws-1-ap-southeast-2.pooler.supabase.com',
+  'aws-0-ap-south-1.pooler.supabase.com',
+  'aws-0-us-east-1.pooler.supabase.com',
+  'aws-1-us-east-1.pooler.supabase.com',
+  'aws-0-us-east-2.pooler.supabase.com',
+  'aws-0-us-west-1.pooler.supabase.com',
+  'aws-1-us-west-1.pooler.supabase.com',
+  'aws-0-us-west-2.pooler.supabase.com',
+  'aws-0-ca-central-1.pooler.supabase.com',
+  'aws-0-eu-central-1.pooler.supabase.com',
+  'aws-1-eu-central-1.pooler.supabase.com',
+  'aws-0-eu-central-2.pooler.supabase.com',
+  'aws-0-eu-west-1.pooler.supabase.com',
+  'aws-1-eu-west-1.pooler.supabase.com',
+  'aws-0-eu-west-2.pooler.supabase.com',
+  'aws-0-eu-west-3.pooler.supabase.com',
+  'aws-0-eu-north-1.pooler.supabase.com',
+  'aws-0-sa-east-1.pooler.supabase.com',
+];
+
+function makePgPool(url: string): PgSql {
+  return postgres(url, {
+    max: 10,
+    idle_timeout: 20,
+    connect_timeout: 10,
+    // Supabase session poolers (pgbouncer transaction mode) do not support
+    // session-level prepared statements — keep them off for portability.
+    prepare: false,
+    onnotice: () => undefined,
+  });
+}
+
+/** PROJECT-REF from the Supabase project URL (`https://<ref>.supabase.co`). */
+export function getSupabaseProjectRef(): string | null {
+  const raw =
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || process.env.SUPABASE_URL?.trim() || '';
+  if (!raw) return null;
+  try {
+    const host = new URL(raw).hostname;
+    const m = /^([a-z0-9]+)\.supabase\./.exec(host);
+    return m ? m[1] : null;
+  } catch {
+    return null;
   }
-  if (!pgPool) {
-    pgPool = postgres(url, {
-      max: 10,
-      idle_timeout: 20,
-      connect_timeout: 10,
-      // Supabase session poolers (pgbouncer transaction mode) do not support
-      // session-level prepared statements — keep them off for portability.
-      prepare: false,
-      onnotice: () => undefined,
+}
+
+/** The zero-config database password: SUPABASE_DB_PASSWORD, else SUPABASE_SECRET_KEY. */
+function getAutoDbPassword(): {
+  value: string;
+  source: 'SUPABASE_DB_PASSWORD' | 'SUPABASE_SECRET_KEY';
+} | null {
+  const dbPw = process.env.SUPABASE_DB_PASSWORD?.trim();
+  if (dbPw) return { value: dbPw, source: 'SUPABASE_DB_PASSWORD' };
+  const secret = process.env.SUPABASE_SECRET_KEY?.trim();
+  if (secret) return { value: secret, source: 'SUPABASE_SECRET_KEY' };
+  return null;
+}
+
+/** Did the attempt reach the auth stage (right host, tenant found)? */
+function isAuthStageError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string };
+  const msg = String(e?.message ?? '').toLowerCase();
+  return (
+    e?.code === '28P01' ||
+    msg.includes('password authentication failed') ||
+    msg.includes('user not found in the database') ||
+    msg.includes('eauthquery')
+  );
+}
+
+let poolerHostDiscovery: Promise<string | null> | null = null;
+
+/**
+ * Probe the pooler hosts in parallel; return the one where this project's
+ * tenant answers (auth stage reached). Wrong regions answer
+ * `(ENOTFOUND) tenant/user ... not found`; the right region answers at the
+ * auth stage (connected, password-auth-failed, or missing-role — all of
+ * those mean the host is right, and any credential problem is reported
+ * separately by the actual connection attempts).
+ */
+async function discoverPoolerHost(ref: string, password: string): Promise<string | null> {
+  const candidates: string[] = [];
+  const override = process.env.SUPABASE_POOLER_HOST?.trim();
+  if (override) candidates.push(override);
+  const explicitHost = parseDatabaseUrl()?.hostname ?? null;
+  if (explicitHost) candidates.push(explicitHost);
+  for (const h of KNOWN_POOLER_HOSTS) if (!candidates.includes(h)) candidates.push(h);
+
+  const settled = await Promise.allSettled(
+    candidates.map(async (host) => {
+      const url = `postgresql://${AUTO_DB_ROLE}.${ref}:${encodeURIComponent(
+        password
+      )}@${host}:5432/postgres`;
+      const probe = postgres(url, {
+        max: 1,
+        connect_timeout: 4,
+        idle_timeout: 1,
+        prepare: false,
+        onnotice: () => undefined,
+      });
+      try {
+        await probe`select 1 as ok`;
+        return host;
+      } catch (err) {
+        if (isAuthStageError(err)) return host;
+        throw err;
+      } finally {
+        await probe.end({ timeout: 1 }).catch(() => undefined);
+      }
+    })
+  );
+  const found = settled.find((r): r is PromiseFulfilledResult<string> => r.status === 'fulfilled');
+  return found ? found.value : null;
+}
+
+export type PgPoolSource = 'database_url' | 'auto';
+
+export interface ResolvedPgPool {
+  pool: PgSql;
+  source: PgPoolSource;
+  poolerHost: string | null;
+  /** Zero-config details (source === 'auto'). */
+  auto: {
+    ref: string;
+    passwordSource: 'SUPABASE_DB_PASSWORD' | 'SUPABASE_SECRET_KEY';
+  } | null;
+  /** Set when a configured DATABASE_URL was bypassed: the classified reason. */
+  bypassedDatabaseUrlError: string | null;
+}
+
+/** Why the zero-config connection is unavailable (for /api/health). */
+let lastAutoFailure: string | null = null;
+
+async function tryBuildAutoPool(): Promise<ResolvedPgPool | null> {
+  const ref = getSupabaseProjectRef();
+  if (!ref) {
+    lastAutoFailure =
+      'zero-config connection unavailable: no Supabase project URL ' +
+      '(NEXT_PUBLIC_SUPABASE_URL) is configured';
+    return null;
+  }
+  const pw = getAutoDbPassword();
+  if (!pw) {
+    lastAutoFailure =
+      'zero-config connection unavailable: set SUPABASE_SECRET_KEY (or SUPABASE_DB_PASSWORD) ';
+    return null;
+  }
+  let host = process.env.SUPABASE_POOLER_HOST?.trim() || null;
+  if (!host) {
+    if (!poolerHostDiscovery) {
+      poolerHostDiscovery = discoverPoolerHost(ref, pw.value).catch(() => null);
+    }
+    host = await poolerHostDiscovery;
+  }
+  if (!host) {
+    lastAutoFailure =
+      'zero-config connection unavailable: none of the known Supabase pooler hosts answered ' +
+      'for this project — set SUPABASE_POOLER_HOST to your session pooler hostname ' +
+      '(docs/DEPLOYMENT.md §1.3), or set DATABASE_URL';
+    return null;
+  }
+  const url = `postgresql://${AUTO_DB_ROLE}.${ref}:${encodeURIComponent(
+    pw.value
+  )}@${host}:5432/postgres`;
+  lastAutoFailure = null;
+  return {
+    pool: makePgPool(url),
+    source: 'auto',
+    poolerHost: host,
+    auto: { ref, passwordSource: pw.source },
+    bypassedDatabaseUrlError: null,
+  };
+}
+
+/** A quick connectivity check — returns null when the pool connects. */
+async function tryConnect(pool: PgSql): Promise<unknown | null> {
+  try {
+    await pool.unsafe('SELECT 1 AS ok');
+    return null;
+  } catch (err) {
+    return err ?? new Error('connection failed');
+  }
+}
+
+let resolvedPoolPromise: Promise<ResolvedPgPool> | null = null;
+
+/**
+ * Resolve the Postgres pool once per process:
+ *
+ *  1. An explicit DATABASE_URL (postgres://) that CONNECTS is always used.
+ *  2. A DATABASE_URL that fails at the connection level (missing role,
+ *     password mismatch, unreachable…) is BYPASSED in favor of the zero-config
+ *     Supabase connection when one is available (migration 0004, §1.3).
+ *  3. Without a usable DATABASE_URL, the zero-config connection is built from
+ *     NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SECRET_KEY (host discovered once).
+ */
+async function resolvePgPool(): Promise<ResolvedPgPool> {
+  const explicitUrl = process.env.DATABASE_URL?.trim() || '';
+  const explicitIsPg =
+    explicitUrl.startsWith('postgres://') || explicitUrl.startsWith('postgresql://');
+  if (explicitIsPg) {
+    const explicitHost = parseDatabaseUrl()?.hostname ?? null;
+    try {
+      const pool = makePgPool(explicitUrl);
+      const err = await tryConnect(pool);
+      if (!err) {
+        return {
+          pool,
+          source: 'database_url',
+          poolerHost: explicitHost,
+          auto: null,
+          bypassedDatabaseUrlError: null,
+        };
+      }
+      if (isDbConnectionError(err)) {
+        const auto = await tryBuildAutoPool();
+        if (auto) {
+          auto.bypassedDatabaseUrlError =
+            describeDbConnectionError(err) ??
+            String((err as Error)?.message ?? err).slice(0, 200);
+          return auto;
+        }
+      }
+      // Not a connection-level failure, or no zero-config fallback available —
+      // keep the explicit pool; the error surfaces per-request, classified.
+      return {
+        pool,
+        source: 'database_url',
+        poolerHost: explicitHost,
+        auto: null,
+        bypassedDatabaseUrlError: null,
+      };
+    } catch (err) {
+      // Even a synchronously broken DATABASE_URL (unparseable) never takes the
+      // app down when the zero-config connection is available.
+      const auto = await tryBuildAutoPool();
+      if (auto) {
+        auto.bypassedDatabaseUrlError =
+          describeDbConnectionError(err) ??
+          String((err as Error)?.message ?? err).slice(0, 200);
+        return auto;
+      }
+      throw err;
+    }
+  }
+
+  const auto = await tryBuildAutoPool();
+  if (auto) return auto;
+  throw new Error(
+    'DATABASE_URL is not set to a postgres:// URL and the zero-config Supabase connection is ' +
+      'unavailable (set NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SECRET_KEY, or DATABASE_URL; ' +
+      (lastAutoFailure ? `${lastAutoFailure}; ` : '') +
+      'see docs/DEPLOYMENT.md §1.3).'
+  );
+}
+
+async function resolvePgPoolInfo(): Promise<ResolvedPgPool> {
+  if (!resolvedPoolPromise) {
+    resolvedPoolPromise = resolvePgPool();
+    // Never cache a failed resolution forever — a serverless instance may
+    // outlive a transient failure at resolution time.
+    resolvedPoolPromise.catch(() => {
+      resolvedPoolPromise = null;
     });
   }
-  return pgPool;
+  return resolvedPoolPromise;
+}
+
+async function getPgPool(): Promise<PgSql> {
+  return (await resolvePgPoolInfo()).pool;
 }
 
 /**
@@ -269,7 +543,7 @@ export async function withUser<T>(
   fn: (db: DbClient) => T | Promise<T>
 ): Promise<T> {
   if (isPostgresMode()) {
-    const pool = getPgPool();
+    const pool = await getPgPool();
     const result = await pool.begin(async (tx) => {
       await tx.unsafe(`SELECT set_config('app.user_id', $1, true)`, [userId]);
       return fn(new PgDbClient(tx as unknown as PgSql));
@@ -288,7 +562,7 @@ export async function withUser<T>(
  */
 export async function withSystem<T>(fn: (db: DbClient) => T | Promise<T>): Promise<T> {
   if (isPostgresMode()) {
-    return fn(new PgDbClient(getPgPool()));
+    return fn(new PgDbClient(await getPgPool()));
   }
   return fn(getSqliteClient());
 }
@@ -302,7 +576,7 @@ export async function callPgFunction<T extends DbRow = DbRow>(
   functionName: string,
   args: unknown[]
 ): Promise<T[]> {
-  const pool = getPgPool();
+  const pool = await getPgPool();
   const params = args.map((_, i) => `$${i + 1}`).join(', ');
   const rows = (await pool.unsafe(
     `SELECT * FROM ${functionName}(${params})`,
@@ -318,9 +592,15 @@ export async function callPgFunction<T extends DbRow = DbRow>(
 export interface DatabaseHealthCheck {
   mode: 'postgres' | 'sqlite';
   connected: boolean;
-  /** The LOGIN ROLE parsed from the pooler username (postgres mode only). */
+  /** Which connection is in use: explicit DATABASE_URL, or the zero-config Supabase connection. */
+  source: PgPoolSource | 'sqlite' | null;
+  /** The LOGIN ROLE of the active connection. */
   role: string | null;
   pooler_host: string | null;
+  /** Zero-config details (source === 'auto'). */
+  auto: { ref: string; passwordSource: 'SUPABASE_DB_PASSWORD' | 'SUPABASE_SECRET_KEY' } | null;
+  /** Set when a broken DATABASE_URL was bypassed in favor of the zero-config connection. */
+  bypassed_database_url_error: string | null;
   /** Actionable reason for a connection failure (docs/DEPLOYMENT.md §1.3). */
   error: string | null;
   /** Truncated connection-layer driver message (safe to expose). */
@@ -366,8 +646,11 @@ export async function checkDatabaseHealth(): Promise<DatabaseHealthCheck> {
       return {
         mode: 'sqlite',
         connected: true,
+        source: 'sqlite',
         role: null,
         pooler_host: null,
+        auto: null,
+        bypassed_database_url_error: null,
         error: null,
         raw_error: null,
         checks: null,
@@ -377,8 +660,11 @@ export async function checkDatabaseHealth(): Promise<DatabaseHealthCheck> {
       return {
         mode: 'sqlite',
         connected: false,
+        source: 'sqlite',
         role: null,
         pooler_host: null,
+        auto: null,
+        bypassed_database_url_error: null,
         error: 'Local SQLite database is not reachable (see docs/DEPLOYMENT.md §8).',
         raw_error: String((err as { message?: string })?.message ?? err).slice(0, 200),
         checks: null,
@@ -386,12 +672,16 @@ export async function checkDatabaseHealth(): Promise<DatabaseHealthCheck> {
       };
     }
   }
-  const url = parseDatabaseUrl();
-  const role = getDatabaseLoginRole();
+  const ref = getSupabaseProjectRef();
+  // Best-effort fields for the failure path (before the pool resolves).
+  const fallbackRole = getDatabaseLoginRole() ?? (ref ? AUTO_DB_ROLE : null);
+  const fallbackHost = parseDatabaseUrl()?.hostname ?? null;
   try {
-    const pool = getPgPool();
+    const info = await resolvePgPoolInfo();
+    const pool = info.pool;
     // 1. Connectivity + login role + password (fails on a missing role with
-    //    "(EAUTHQUERY) user not found in the database" — docs §1.3).
+    //    "(EAUTHQUERY) user not found in the database", or on a password
+    //    mismatch with 28P01 — docs §1.3).
     await pool.unsafe('SELECT 1 AS ok');
     // 2. Migration + grant sanity (catalog + harmless RPC probes).
     const problems: string[] = [];
@@ -436,8 +726,11 @@ export async function checkDatabaseHealth(): Promise<DatabaseHealthCheck> {
     return {
       mode: 'postgres',
       connected: true,
-      role,
-      pooler_host: url?.hostname ?? null,
+      source: info.source,
+      role: info.source === 'auto' ? AUTO_DB_ROLE : getDatabaseLoginRole(),
+      pooler_host: info.poolerHost,
+      auto: info.auto,
+      bypassed_database_url_error: info.bypassedDatabaseUrlError,
       error: null,
       raw_error: null,
       checks: {
@@ -448,14 +741,39 @@ export async function checkDatabaseHealth(): Promise<DatabaseHealthCheck> {
       problems,
     };
   } catch (err) {
+    // The pool may still have RESOLVED (e.g. the zero-config auto pool with a
+    // credential problem) — recover its details so the report says which
+    // connection is being attempted and where.
+    let source: PgPoolSource | null = null;
+    let poolerHost = fallbackHost;
+    let bypassed: string | null = null;
+    try {
+      const info = await resolvePgPoolInfo();
+      source = info.source;
+      poolerHost = info.poolerHost ?? poolerHost;
+      bypassed = info.bypassedDatabaseUrlError;
+    } catch {
+      // Resolution itself failed — keep the best-effort fields above.
+    }
     return {
       mode: 'postgres',
       connected: false,
-      role,
-      pooler_host: url?.hostname ?? null,
+      source,
+      role: fallbackRole,
+      pooler_host: poolerHost,
+      auto: ref
+        ? {
+            ref,
+            passwordSource: process.env.SUPABASE_DB_PASSWORD?.trim()
+              ? 'SUPABASE_DB_PASSWORD'
+              : 'SUPABASE_SECRET_KEY',
+          }
+        : null,
+      bypassed_database_url_error: bypassed,
       error:
         describeDbConnectionError(err) ??
-        'Database connection failed: DATABASE_URL is missing or misconfigured on the server (see docs/DEPLOYMENT.md §1.3).',
+        lastAutoFailure ??
+        String((err as { message?: string })?.message ?? err).slice(0, 300),
       raw_error: String((err as { message?: string })?.message ?? err).slice(0, 200),
       checks: null,
       problems: [],

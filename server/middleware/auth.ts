@@ -111,10 +111,12 @@ async function resolveSupabaseIdentity(identity: SupabaseIdentity): Promise<Auth
       (code === 'EROFS' || code === 'EACCES' || msg.includes('read-only file system'))
     ) {
       throw new Error(
-        'Supabase Auth is configured but DATABASE_URL is not a postgres:// URL, and the ' +
-          'local SQLite fallback directory is not writable on this host. Set DATABASE_URL ' +
-          '(the Supabase session-pooler URI, see docs/DEPLOYMENT.md §1.3) as a server ' +
-          'environment variable.'
+        'Supabase Auth is configured but the server fell back to the local SQLite database, ' +
+          'whose directory is READ-ONLY on serverless hosts (Vercel) — every identity lookup ' +
+          'would crash with an opaque EROFS/EACCES. Production identity requires the Supabase ' +
+          'Postgres backend: set NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SECRET_KEY (zero-config ' +
+          'connection — run migration 0004, docs/DEPLOYMENT.md §1.3) or a postgres:// ' +
+          'DATABASE_URL as server environment variables.'
       );
     }
     throw err;

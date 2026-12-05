@@ -6,7 +6,19 @@ export function isSupabaseConfigured(): boolean {
 
 export function isDatabasePostgres(): boolean {
   const url = process.env.DATABASE_URL?.trim() || '';
-  return url.startsWith('postgres://') || url.startsWith('postgresql://');
+  if (url.startsWith('postgres://') || url.startsWith('postgresql://')) {
+    return true;
+  }
+  // Zero-config mode (docs/DEPLOYMENT.md §1.3): with only the Supabase project
+  // URL configured, the server derives the pooler connection itself
+  // (username wireee_app.<PROJECT-REF>, host discovered at runtime, password
+  // from SUPABASE_SECRET_KEY / SUPABASE_DB_PASSWORD — requires migration
+  // 0004). A non-postgres DATABASE_URL (e.g. a local `file:` SQLite URL)
+  // alongside the Supabase variables intentionally does NOT override this:
+  // a configured Supabase project means the Supabase Postgres backend.
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || process.env.SUPABASE_URL?.trim()
+  );
 }
 
 export function isSupabaseAuthMode(): boolean {
