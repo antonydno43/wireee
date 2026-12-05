@@ -37,12 +37,23 @@ GRANT app_backend TO wireee_app;
 ```
 
 Then in **Project Settings → Database → Connection string → URI**, take the
-**Session pooler** URI (port `5432`, host `aws-0-<region>.pooler.supabase.com`)
-and swap the user to `postgres.wireee_app`:
+**Session pooler** URI (port `5432`, host `aws-0-<region>.pooler.supabase.com`).
+Its username looks like `postgres.<PROJECT-REF>` — replace ONLY the role part
+(`postgres`) with your custom role (`wireee_app`), keeping `.<PROJECT-REF>`
+exactly as Supabase wrote it:
 
 ```
-DATABASE_URL=postgresql://postgres.wireee_app:<YOUR_STRONG_DB_PASSWORD>@aws-0-<region>.pooler.supabase.com:5432/postgres
+DATABASE_URL=postgresql://wireee_app.<PROJECT-REF>:<YOUR_STRONG_DB_PASSWORD>@aws-0-<region>.pooler.supabase.com:5432/postgres
 ```
+
+> The pooler username format is `<ROLE>.<PROJECT-REF>` — e.g. if the URI
+> Supabase shows is `postgres.abcdefghijk`, your value becomes
+> `wireee_app.abcdefghijk`.
+>
+> **`postgres.wireee_app` is NOT a valid username.** The pooler would read it
+> as tenant `wireee_app` and every database call fails with
+> `(ENOTFOUND) tenant/user postgres.wireee_app not found` — the app answers
+> `503 Database connection failed` on every authenticated endpoint.
 
 That is the value you set on Vercel. (The app sets
 `SET LOCAL app.user_id` per request inside transactions, so the RLS
@@ -83,7 +94,7 @@ Add every variable to **Production** and **Preview**:
 | Variable | Value / notes |
 |---|---|
 | `APP_URL` | `https://<your-app>.vercel.app` (your final domain — used in share links, gate emails, OAuth redirects) |
-| `DATABASE_URL` | The `postgres.wireee_app` session-pooler URI from §1.3 |
+| `DATABASE_URL` | The `wireee_app.<PROJECT-REF>` session-pooler URI from §1.3 (NOT `postgres.wireee_app`) |
 | `NEXT_PUBLIC_SUPABASE_URL` | From §1.4 |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | From §1.4 |
 | `SUPABASE_SECRET_KEY` | service_role key from §1.4 |
@@ -188,7 +199,9 @@ configured.
 | API returns 401 right after signup | Confirm email first (Supabase Auth), or disable "Confirm email" in Supabase for testing |
 | Webhooks/schedules never fire | cronjob.org job active? Header exactly `Authorization: Bearer <CRON_SECRET>`? Check Settings → Scheduler |
 | Connection credentials rejected | `CREDENTIAL_ENCRYPTION_KEY` missing/changed (must be stable across deploys) |
-| Database errors after deploy | Run migrations 0001 + 0002 + 0003 in order; `DATABASE_URL` must use `postgres.wireee_app` (not `postgres`) |
+| Database errors after deploy | Run migrations 0001 + 0002 + 0003 in order; `DATABASE_URL` must use the `wireee_app.<PROJECT-REF>` pooler username (§1.3) |
+| API returns **503 Database connection failed** (or logs `(ENOTFOUND) tenant/user ... not found`) | `DATABASE_URL` username is wrong — the pooler format is `<ROLE>.<PROJECT-REF>` (e.g. `wireee_app.abcdefghijk`). `postgres.wireee_app` and `wireee_app` alone are both invalid. Fix the value on Vercel → it redeploys automatically |
+| API returns **503 Database connection failed** with `password authentication failed` in the logs | The password in `DATABASE_URL` doesn't match the one set in `CREATE ROLE wireee_app LOGIN PASSWORD '...'`. Reset it with `ALTER ROLE wireee_app WITH LOGIN PASSWORD '<new>';` and update Vercel |
 | `GET /api/auth/me` returns 500 right after Supabase sign-in | Migration 0003 (`resolve_supabase_identity`) not applied yet, or `DATABASE_URL` missing/wrong on the server — check the Vercel function logs for the exact error line |
 | Emails not sending | `RESEND_API_KEY` / `RESEND_FROM_EMAIL` (verified domain) on Vercel |
 | OAuth popup error | Redirect URI must be exactly `https://<domain>/api/oauth/callback` |

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { isDbConnectionError } from './db';
 import { resolveAuthFromRequest, type AuthContext } from './middleware/auth';
 
 /**
@@ -22,6 +23,24 @@ export function fail(status: number, message: string): NextResponse {
   return NextResponse.json({ error: message }, { status });
 }
 
+/**
+ * Map an error caught on an API path to the user-facing response. Database
+ * CONNECTION failures (bad/misconfigured DATABASE_URL — e.g. an invalid
+ * Supabase pooler username) answer an actionable 503 instead of a bare 500,
+ * so the problem is diagnosable from the browser console alone
+ * (see docs/DEPLOYMENT.md §1.3 + §7).
+ */
+export function apiErrorResponse(err: unknown, logPrefix: string): NextResponse {
+  console.error(logPrefix, err);
+  if (isDbConnectionError(err)) {
+    return fail(
+      503,
+      'Database connection failed: DATABASE_URL is missing or misconfigured on the server (see docs/DEPLOYMENT.md §1.3).'
+    );
+  }
+  return fail(500, 'Internal server error.');
+}
+
 /** Auth-guard wrapper: resolves the caller and forwards to the handler. */
 export async function withAuth(
   request: NextRequest,
@@ -34,8 +53,7 @@ export async function withAuth(
     // Auth resolution itself can fail (DB unreachable, RLS/permission
     // errors...). Surface a logged, clean 500 instead of letting the
     // exception escape the handler as an opaque crash.
-    console.error('[api] authentication error:', err);
-    return fail(500, 'Internal server error.');
+    return apiErrorResponse(err, '[api] authentication error:');
   }
   if (!auth) {
     return fail(401, 'Authentication required.');
@@ -43,8 +61,7 @@ export async function withAuth(
   try {
     return await handler(auth);
   } catch (err) {
-    console.error('[api] handler error:', err);
-    return fail(500, 'Internal server error.');
+    return apiErrorResponse(err, '[api] handler error:');
   }
 }
 

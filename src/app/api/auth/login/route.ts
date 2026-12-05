@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { fail, json, rateLimit } from '@/server/http';
+import { apiErrorResponse, fail, json, rateLimit } from '@/server/http';
 import { withUser } from '@/server/db';
 import { consumeRecoveryCode, getLoginUser, getTotpState } from '@/server/db/rpc';
 import { newId, nowIso, writeAuditLog } from '@/server/db/store';
@@ -47,7 +47,14 @@ export async function POST(request: NextRequest) {
   }
 
   const email = parsed.data.email.trim().toLowerCase();
-  const user = await getLoginUser(email);
+  let user: Awaited<ReturnType<typeof getLoginUser>>;
+  try {
+    user = await getLoginUser(email);
+  } catch (err) {
+    // DB connection failures (bad DATABASE_URL) must surface as an
+    // actionable 503, not an opaque unhandled crash with an empty body.
+    return apiErrorResponse(err, '[api] login lookup error:');
+  }
 
   if (!user || !verifyPassword(parsed.data.password, user.password_hash)) {
     return fail(401, 'Invalid email or password.');
@@ -55,7 +62,12 @@ export async function POST(request: NextRequest) {
 
   // F18 — two-factor challenge: when the user has TOTP enabled, a valid code
   // or an unused recovery code is REQUIRED before any session is issued.
-  const totpState = await getTotpState(email);
+  let totpState: Awaited<ReturnType<typeof getTotpState>>;
+  try {
+    totpState = await getTotpState(email);
+  } catch (err) {
+    return apiErrorResponse(err, '[api] login totp lookup error:');
+  }
   if (totpState) {
     const needsTotp = () =>
       NextResponse.json(
@@ -166,7 +178,6 @@ export async function POST(request: NextRequest) {
     setSessionCookie(response, rawToken, request);
     return response;
   } catch (err) {
-    console.error('[api] login error:', err);
-    return fail(500, 'Internal server error.');
+    return apiErrorResponse(err, '[api] login error:');
   }
 }

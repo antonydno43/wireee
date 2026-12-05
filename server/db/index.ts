@@ -34,6 +34,59 @@ export function isPostgresMode(): boolean {
   return isDatabasePostgres();
 }
 
+/**
+ * Classify an error thrown by the Postgres pool as a CONNECTION-level
+ * failure (bad or misconfigured DATABASE_URL: unknown pooler tenant,
+ * refused/timeout, failed authentication, connection dropped...) as opposed
+ * to a statement-level error. Callers use this to answer an actionable
+ * `503 Database connection failed` instead of a bare 500, so a mis-set
+ * environment variable is diagnosable from the browser console alone
+ * (see docs/DEPLOYMENT.md §1.3 + §7).
+ */
+export function isDbConnectionError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as {
+    code?: string;
+    errno?: string;
+    message?: string;
+    error?: unknown;
+    query?: { error?: unknown };
+  };
+  // postgres.js can nest the driver error under .error / .query.error
+  if (e.error && isDbConnectionError(e.error)) return true;
+  if (e.query?.error && isDbConnectionError(e.query.error)) return true;
+  const code = e.code ?? e.errno ?? '';
+  if (
+    [
+      'ENOTFOUND',
+      'ECONNREFUSED',
+      'ETIMEDOUT',
+      'EAI_AGAIN',
+      'ECONNRESET',
+      'EPIPE',
+      'CONNECTION_ENDED',
+      'CONNECTION_DESTROYED',
+      'CONNECTION_CLOSED',
+      'CONNECTION_TIMEOUT',
+      '28P01', // password authentication failed
+      '28000', // invalid authorization specification
+    ].includes(code)
+  ) {
+    return true;
+  }
+  const msg = String(e.message ?? '').toLowerCase();
+  return (
+    msg.includes('tenant/user') || // Supabase pooler: unknown tenant/role
+    msg.includes('password authentication failed') ||
+    msg.includes('connection terminated unexpectedly') ||
+    msg.includes('connection refused') ||
+    msg.includes('getaddrinfo') || // DNS resolution failure
+    msg.includes('connection ended') ||
+    msg.includes('connection closed') ||
+    msg.includes('connection timeout')
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Postgres pool
 // ---------------------------------------------------------------------------

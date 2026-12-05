@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { fail, json } from '@/server/http';
+import { apiErrorResponse, fail, json } from '@/server/http';
 import { withUser } from '@/server/db';
 import { resolveAuthFromRequest } from '@/server/middleware/auth';
 import { getProviderConfigurationStatus } from '@/server/db/supabase-client';
@@ -13,10 +13,10 @@ export async function GET(request: NextRequest) {
     auth = await resolveAuthFromRequest(request);
   } catch (err) {
     // Auth resolution itself can fail (DB unreachable, RLS/permission
-    // errors...). Surface a logged, clean 500 instead of letting the
-    // exception escape the handler as an opaque crash.
-    console.error('[api] auth/me authentication error:', err);
-    return fail(500, 'Internal server error.');
+    // errors...). Surface a logged, clean response (actionable 503 when the
+    // DATABASE_URL itself is broken) instead of letting the exception escape
+    // the handler as an opaque crash.
+    return apiErrorResponse(err, '[api] auth/me authentication error:');
   }
   if (!auth) {
     return fail(401, 'Not authenticated.');
@@ -50,7 +50,6 @@ export async function GET(request: NextRequest) {
       providers: getProviderConfigurationStatus(),
     });
   } catch (err) {
-    console.error('[api] auth/me error:', err);
-    return fail(500, 'Internal server error.');
+    return apiErrorResponse(err, '[api] auth/me error:');
   }
 }
