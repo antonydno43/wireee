@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { isDbConnectionError } from './db';
+import { describeDbConnectionError } from './db';
 import { resolveAuthFromRequest, type AuthContext } from './middleware/auth';
 
 /**
@@ -25,18 +25,17 @@ export function fail(status: number, message: string): NextResponse {
 
 /**
  * Map an error caught on an API path to the user-facing response. Database
- * CONNECTION failures (bad/misconfigured DATABASE_URL — e.g. an invalid
- * Supabase pooler username) answer an actionable 503 instead of a bare 500,
- * so the problem is diagnosable from the browser console alone
+ * CONNECTION failures (bad/misconfigured DATABASE_URL — e.g. the Supabase
+ * pooler login role from docs §1.3 was never created) answer an actionable
+ * 503 carrying the exact fix instead of a bare 500, so the problem is
+ * diagnosable from the browser console alone
  * (see docs/DEPLOYMENT.md §1.3 + §7).
  */
 export function apiErrorResponse(err: unknown, logPrefix: string): NextResponse {
   console.error(logPrefix, err);
-  if (isDbConnectionError(err)) {
-    return fail(
-      503,
-      'Database connection failed: DATABASE_URL is missing or misconfigured on the server (see docs/DEPLOYMENT.md §1.3).'
-    );
+  const reason = describeDbConnectionError(err);
+  if (reason) {
+    return fail(503, reason);
   }
   return fail(500, 'Internal server error.');
 }

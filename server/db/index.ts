@@ -77,13 +77,82 @@ export function isDbConnectionError(err: unknown): boolean {
   const msg = String(e.message ?? '').toLowerCase();
   return (
     msg.includes('tenant/user') || // Supabase pooler: unknown tenant/role
+    // Supabase pooler: the LOGIN ROLE from the `<ROLE>.<PROJECT-REF>` username
+    // does not exist (docs/DEPLOYMENT.md §1.3 CREATE ROLE was skipped/failed).
+    // Reported as XX000 + "(EAUTHQUERY) user not found in the database" — NOT
+    // a standard auth code, so it must be matched by message.
+    msg.includes('user not found in the database') ||
+    msg.includes('eauthquery') ||
     msg.includes('password authentication failed') ||
     msg.includes('connection terminated unexpectedly') ||
     msg.includes('connection refused') ||
     msg.includes('getaddrinfo') || // DNS resolution failure
     msg.includes('connection ended') ||
     msg.includes('connection closed') ||
+    msg.includes('connect timeout') || // postgres.js: "Connect Timeout Error"
     msg.includes('connection timeout')
+  );
+}
+
+/** Safely parse DATABASE_URL — null when unset/malformed. */
+function parseDatabaseUrl(): URL | null {
+  try {
+    return new URL(process.env.DATABASE_URL?.trim() ?? '');
+  } catch {
+    return null;
+  }
+}
+
+/** The LOGIN ROLE from the pooler username (`wireee_app.<PROJECT-REF>` → `wireee_app`). */
+function getDatabaseLoginRole(): string | null {
+  const url = parseDatabaseUrl();
+  if (!url) return null;
+  let role = '';
+  try {
+    role = decodeURIComponent(url.username || '').split('.')[0] ?? '';
+  } catch {
+    role = (url.username || '').split('.')[0] ?? '';
+  }
+  return /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(role) ? role : null;
+}
+
+/**
+ * A short, actionable, non-sensitive reason for a CLASSIFIED connection
+ * failure — safe to put in a 503 response body so the operator sees the
+ * exact fix in the browser console without reading server logs. Returns
+ * null when `err` is not a connection-level failure.
+ */
+export function describeDbConnectionError(err: unknown): string | null {
+  if (!isDbConnectionError(err)) return null;
+  const msg = String((err as { message?: string })?.message ?? '').toLowerCase();
+  const role = getDatabaseLoginRole() ?? 'wireee_app';
+  if (msg.includes('user not found in the database') || msg.includes('eauthquery')) {
+    return (
+      'Database connection failed: the Supabase pooler reports "user not found in the database" ' +
+      `— the login role for the DATABASE_URL username ("${role}") does not exist. ` +
+      `Run this in the Supabase SQL editor (docs/DEPLOYMENT.md §1.3): ` +
+      `CREATE ROLE ${role} LOGIN PASSWORD '<password>'; GRANT app_backend TO ${role}; ` +
+      `— with the SAME password as in DATABASE_URL. No redeploy needed once the role exists.`
+    );
+  }
+  if (msg.includes('tenant/user')) {
+    return (
+      'Database connection failed: the DATABASE_URL pooler username is malformed — ' +
+      'the format is <ROLE>.<PROJECT-REF> (e.g. wireee_app.abcdefghijk). ' +
+      'See docs/DEPLOYMENT.md §1.3.'
+    );
+  }
+  if (msg.includes('password authentication failed')) {
+    return (
+      `Database connection failed: the password in DATABASE_URL does not match the ` +
+      `login role's password. Reset it in the Supabase SQL editor ` +
+      `(ALTER ROLE ${role} WITH LOGIN PASSWORD '<password>';) and update the value on ` +
+      'Vercel (docs/DEPLOYMENT.md §1.3).'
+    );
+  }
+  return (
+    'Database connection failed: DATABASE_URL is missing or misconfigured on the server ' +
+    '(see docs/DEPLOYMENT.md §1.3).'
   );
 }
 
@@ -240,4 +309,156 @@ export async function callPgFunction<T extends DbRow = DbRow>(
     args as never[]
   )) as PgRowList;
   return rows as T[];
+}
+
+// ---------------------------------------------------------------------------
+// Operator diagnostics (/api/health) — never throws, never leaks data
+// ---------------------------------------------------------------------------
+
+export interface DatabaseHealthCheck {
+  mode: 'postgres' | 'sqlite';
+  connected: boolean;
+  /** The LOGIN ROLE parsed from the pooler username (postgres mode only). */
+  role: string | null;
+  pooler_host: string | null;
+  /** Actionable reason for a connection failure (docs/DEPLOYMENT.md §1.3). */
+  error: string | null;
+  /** Truncated connection-layer driver message (safe to expose). */
+  raw_error: string | null;
+  /** Migration/permission sanity checks (postgres mode, once connected). */
+  checks: {
+    users_table: boolean;
+    authenticate_session_rpc: boolean;
+    resolve_supabase_identity_rpc: boolean;
+  } | null;
+  /** Plain-English problems found by `checks` (empty array = healthy). */
+  problems: string[];
+}
+
+function missingRpcProblem(fnName: string, migrationFile: string, err: unknown): string {
+  const msg = String((err as { message?: string })?.message ?? '').toLowerCase();
+  const role = getDatabaseLoginRole() ?? 'the DATABASE_URL login role';
+  if (msg.includes('does not exist')) {
+    return (
+      `Function public.${fnName} is missing — apply supabase/migrations/${migrationFile} ` +
+      'in the Supabase SQL editor (docs/DEPLOYMENT.md §1.2).'
+    );
+  }
+  if (msg.includes('permission denied')) {
+    return (
+      `No EXECUTE permission on public.${fnName} — the GRANT app_backend TO ${role} from ` +
+      'docs/DEPLOYMENT.md §1.3 was not run (or failed) in the Supabase SQL editor.'
+    );
+  }
+  return `Calling public.${fnName} failed: ${String((err as { message?: string })?.message ?? err).slice(0, 160)}`;
+}
+
+/**
+ * Live database connectivity + migration sanity check for /api/health. Never
+ * throws — a broken database is itself the diagnostic result. Purely read-only
+ * (SELECT 1, catalog lookups, and two harmless SECURITY DEFINER lookups with
+ * match-nothing dummy arguments).
+ */
+export async function checkDatabaseHealth(): Promise<DatabaseHealthCheck> {
+  if (!isPostgresMode()) {
+    try {
+      await withSystem((db) => db.get('SELECT 1 AS ok'));
+      return {
+        mode: 'sqlite',
+        connected: true,
+        role: null,
+        pooler_host: null,
+        error: null,
+        raw_error: null,
+        checks: null,
+        problems: [],
+      };
+    } catch (err) {
+      return {
+        mode: 'sqlite',
+        connected: false,
+        role: null,
+        pooler_host: null,
+        error: 'Local SQLite database is not reachable (see docs/DEPLOYMENT.md §8).',
+        raw_error: String((err as { message?: string })?.message ?? err).slice(0, 200),
+        checks: null,
+        problems: [],
+      };
+    }
+  }
+  const url = parseDatabaseUrl();
+  const role = getDatabaseLoginRole();
+  try {
+    const pool = getPgPool();
+    // 1. Connectivity + login role + password (fails on a missing role with
+    //    "(EAUTHQUERY) user not found in the database" — docs §1.3).
+    await pool.unsafe('SELECT 1 AS ok');
+    // 2. Migration + grant sanity (catalog + harmless RPC probes).
+    const problems: string[] = [];
+    let usersTable = true;
+    let authenticateSessionRpc = true;
+    let resolveIdentityRpc = true;
+    try {
+      const t = (await pool.unsafe(
+        "SELECT to_regclass('public.users') IS NOT NULL AS ok"
+      )) as DbRow[];
+      usersTable = Boolean(t[0]?.ok);
+      if (!usersTable) {
+        problems.push(
+          'Table public.users is missing — apply supabase/migrations/0001_initial_schema.sql ' +
+            'in the Supabase SQL editor (docs/DEPLOYMENT.md §1.2).'
+        );
+      }
+    } catch (err) {
+      usersTable = false;
+      problems.push(
+        `Schema check failed: ${String((err as { message?: string })?.message ?? err).slice(0, 160)}`
+      );
+    }
+    try {
+      await pool.unsafe(
+        "SELECT * FROM public.authenticate_session('0000000000000000000000000000000000000000000000000000000000000000')"
+      );
+    } catch (err) {
+      authenticateSessionRpc = false;
+      problems.push(missingRpcProblem('authenticate_session', '0001_initial_schema.sql', err));
+    }
+    try {
+      await pool.unsafe(
+        "SELECT * FROM public.resolve_supabase_identity('00000000-0000-0000-0000-000000000000')"
+      );
+    } catch (err) {
+      resolveIdentityRpc = false;
+      problems.push(
+        missingRpcProblem('resolve_supabase_identity', '0003_supabase_identity_resolution.sql', err)
+      );
+    }
+    return {
+      mode: 'postgres',
+      connected: true,
+      role,
+      pooler_host: url?.hostname ?? null,
+      error: null,
+      raw_error: null,
+      checks: {
+        users_table: usersTable,
+        authenticate_session_rpc: authenticateSessionRpc,
+        resolve_supabase_identity_rpc: resolveIdentityRpc,
+      },
+      problems,
+    };
+  } catch (err) {
+    return {
+      mode: 'postgres',
+      connected: false,
+      role,
+      pooler_host: url?.hostname ?? null,
+      error:
+        describeDbConnectionError(err) ??
+        'Database connection failed: DATABASE_URL is missing or misconfigured on the server (see docs/DEPLOYMENT.md §1.3).',
+      raw_error: String((err as { message?: string })?.message ?? err).slice(0, 200),
+      checks: null,
+      problems: [],
+    };
+  }
 }

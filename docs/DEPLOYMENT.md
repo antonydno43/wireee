@@ -29,12 +29,24 @@ Open **SQL Editor** in the Supabase dashboard and run:
 
 ### 1.3 Create the least-privilege database login (required)
 The app must NOT connect as `postgres` (table owners bypass RLS by design).
-In **SQL Editor**, run (choose a strong password):
+In **SQL Editor**, run (choose a strong password — **letters and digits only**:
+an apostrophe `'` breaks the SQL quoting, and characters like `@ : / # ?` must
+be URL-encoded when pasted into the connection URI below, so avoid them):
 
 ```sql
 CREATE ROLE wireee_app LOGIN PASSWORD '<YOUR_STRONG_DB_PASSWORD>';
 GRANT app_backend TO wireee_app;
 ```
+
+> **This step is not optional and must SUCCEED.** The pooler username in
+> `DATABASE_URL` (below) references this exact role. If the SQL editor shows
+> ANY error, the role was NOT created and every authenticated API call will
+> answer `503 Database connection failed` — the Vercel function logs show
+> `(EAUTHQUERY) user not found in the database` (the missing role is reported
+> by the pooler itself, not by a wrong password). Re-run the two statements;
+> to change the password later use
+> `ALTER ROLE wireee_app WITH LOGIN PASSWORD '<new-password>';` and update the
+> value on Vercel (a redeploy applies it).
 
 Then in **Project Settings → Database → Connection string → URI**, take the
 **Session pooler** URI (port `5432`, host `aws-0-<region>.pooler.supabase.com`).
@@ -58,6 +70,13 @@ DATABASE_URL=postgresql://wireee_app.<PROJECT-REF>:<YOUR_STRONG_DB_PASSWORD>@aws
 That is the value you set on Vercel. (The app sets
 `SET LOCAL app.user_id` per request inside transactions, so the RLS
 policies scope every query to the caller's workspaces.)
+
+> **Verify — no Vercel logs needed:** after deploying, open
+> `https://<your-app>.vercel.app/api/health` in a browser. `database`
+> reports the parsed login role, the pooler host, whether the connection
+> works (`connected`), and any missing migration/grant in `problems`
+> (plain English). `connected: true` with an empty `problems` list is the
+green light for signups.
 
 ### 1.4 Auth (built-in Supabase mail for signup emails)
 1. **Authentication → Providers → Email**: keep Email enabled.
@@ -199,10 +218,11 @@ configured.
 | API returns 401 right after signup | Confirm email first (Supabase Auth), or disable "Confirm email" in Supabase for testing |
 | Webhooks/schedules never fire | cronjob.org job active? Header exactly `Authorization: Bearer <CRON_SECRET>`? Check Settings → Scheduler |
 | Connection credentials rejected | `CREDENTIAL_ENCRYPTION_KEY` missing/changed (must be stable across deploys) |
-| Database errors after deploy | Run migrations 0001 + 0002 + 0003 in order; `DATABASE_URL` must use the `wireee_app.<PROJECT-REF>` pooler username (§1.3) |
+| Database errors after deploy | Run migrations 0001 + 0002 + 0003 in order; `DATABASE_URL` must use the `wireee_app.<PROJECT-REF>` pooler username (§1.3). Open `/api/health` — `database.problems` names exactly what is missing |
 | API returns **503 Database connection failed** (or logs `(ENOTFOUND) tenant/user ... not found`) | `DATABASE_URL` username is wrong — the pooler format is `<ROLE>.<PROJECT-REF>` (e.g. `wireee_app.abcdefghijk`). `postgres.wireee_app` and `wireee_app` alone are both invalid. Fix the value on Vercel → it redeploys automatically |
+| API returns **503 Database connection failed** (logs: `(EAUTHQUERY) user not found in the database`) | The `wireee_app` login role does **not exist** — the §1.3 `CREATE ROLE wireee_app LOGIN PASSWORD '...'; GRANT app_backend TO wireee_app;` was skipped, or the SQL editor showed an error (e.g. an apostrophe in the password). Re-run §1.3 with the SAME password as in `DATABASE_URL` — no redeploy needed once the role exists. Confirm via `/api/health` (`database.connected: true`) |
 | API returns **503 Database connection failed** with `password authentication failed` in the logs | The password in `DATABASE_URL` doesn't match the one set in `CREATE ROLE wireee_app LOGIN PASSWORD '...'`. Reset it with `ALTER ROLE wireee_app WITH LOGIN PASSWORD '<new>';` and update Vercel |
-| `GET /api/auth/me` returns 500 right after Supabase sign-in | Migration 0003 (`resolve_supabase_identity`) not applied yet, or `DATABASE_URL` missing/wrong on the server — check the Vercel function logs for the exact error line |
+| `GET /api/auth/me` returns 500 right after Supabase sign-in | Migration 0003 (`resolve_supabase_identity`) not applied yet, or `DATABASE_URL` missing/wrong on the server — open `/api/health` first (it reports the DB role, migrations and grants); a 503 with a reason in the body names the exact fix |
 | Emails not sending | `RESEND_API_KEY` / `RESEND_FROM_EMAIL` (verified domain) on Vercel |
 | OAuth popup error | Redirect URI must be exactly `https://<domain>/api/oauth/callback` |
 
